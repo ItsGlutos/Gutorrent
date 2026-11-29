@@ -29,8 +29,14 @@
 
 #include "progressbarpainter.h"
 
+#include <QApplication>
+#include <QBrush>
+#include <QFontDatabase>
+#include <QFontMetrics>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
+#include <QStyle>
 #include <QStyleOptionProgressBar>
 #include <QStyleOptionViewItem>
 
@@ -39,6 +45,7 @@
 #endif
 
 #include "base/global.h"
+#include "apptheme.h"
 #include "gui/uithememanager.h"
 
 ProgressBarPainter::ProgressBarPainter(QObject *parent)
@@ -55,6 +62,20 @@ ProgressBarPainter::ProgressBarPainter(QObject *parent)
 }
 
 void ProgressBarPainter::paint(QPainter *painter, const QStyleOptionViewItem &option, const QString &text, const int progress, const QColor &color) const
+{
+    // Gutorrent design layer (src/gui/apptheme.h): slim bar + percentage.
+    // Custom UI themes keep the QProgressBar rendering (they style it via QSS),
+    // and small cells (e.g. the file list) keep the compact default rendering.
+    const bool useDesign = !UIThemeManager::instance()->isUsingCustomTheme()
+            && (option.rect.height() >= 30) && (option.rect.width() >= 90);
+
+    if (useDesign)
+        paintDesign(painter, option, text, progress, color);
+    else
+        paintDefault(painter, option, text, progress, color);
+}
+
+void ProgressBarPainter::paintDefault(QPainter *painter, const QStyleOptionViewItem &option, const QString &text, const int progress, const QColor &color) const
 {
     QStyleOptionProgressBar styleOption;
     styleOption.initFrom(&m_dummyProgressBar);
@@ -85,6 +106,75 @@ void ProgressBarPainter::paint(QPainter *painter, const QStyleOptionViewItem &op
     const QStyle *style = m_dummyProgressBar.style();
     style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, painter, option.widget);
     style->drawControl(QStyle::CE_ProgressBar, &styleOption, painter, &m_dummyProgressBar);
+    painter->restore();
+}
+
+void ProgressBarPainter::paintDesign(QPainter *painter, const QStyleOptionViewItem &option, const QString &text, const int progress, const QColor &color) const
+{
+    const AppTheme::Tokens tokens = AppTheme::tokens(AppTheme::isDark());
+
+    QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const qreal pointSize = option.font.pointSizeF();
+    font.setPointSizeF((pointSize > 0) ? (pointSize * 0.95) : 8.5);
+
+    const QFontMetrics metrics(font);
+    const int textWidth = metrics.horizontalAdvance(text);
+    const QRect content = option.rect.adjusted(9, 0, -9, 0);
+    const int barWidth = content.width() - textWidth - 14;
+    const int barHeight = 6;
+
+    if ((barWidth < 20) || (content.height() < (barHeight + 10)))
+    {
+        paintDefault(painter, option, text, progress, color);
+        return;
+    }
+
+    const bool isEnabled = option.state.testFlag(QStyle::State_Enabled);
+    const bool isSelected = option.state.testFlag(QStyle::State_Selected);
+
+    const QStyle *style = (option.widget ? option.widget->style() : QApplication::style());
+    style->drawPrimitive(QStyle::PE_PanelItemViewItem, &option, painter, option.widget);
+
+    const QRect barRect(content.left(), option.rect.center().y() - (barHeight / 2) + 1, barWidth, barHeight);
+    QRect fillRect = barRect;
+    fillRect.setWidth(qRound(barWidth * (progress / 100.0)));
+
+    QColor trackColor = isSelected ? tokens.selLine : tokens.track;
+    QColor fillColor = color.isValid() ? color : tokens.accent;
+
+    if (!isEnabled)
+    {
+        trackColor = tokens.line;
+        fillColor = tokens.ink5;
+    }
+
+    const qreal radius = barHeight / 2.0;
+    QPainterPath trackPath;
+    trackPath.addRoundedRect(QRectF(barRect), radius, radius);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(Qt::NoPen);
+    painter->fillPath(trackPath, QBrush(trackColor));
+
+    if ((progress > 0) && (fillRect.width() > 0))
+    {
+        painter->save();
+        painter->setClipPath(trackPath);
+        painter->fillRect(fillRect, QBrush(fillColor));
+        painter->restore();
+    }
+
+    // A cor do texto não pode vir de HighlightedText: no modo claro o branco
+    // sobre a seleção clara sumiria. QSS e pintor usam o mesmo token.
+    const QColor textColor = isSelected
+            ? tokens.ink
+            : option.palette.color(isEnabled ? QPalette::Active : QPalette::Disabled, QPalette::Text);
+
+    painter->setFont(font);
+    painter->setPen(textColor);
+    painter->drawText(QRect(content.right() - textWidth, option.rect.top(), textWidth, option.rect.height())
+            , (Qt::AlignRight | Qt::AlignVCenter), text);
     painter->restore();
 }
 

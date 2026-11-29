@@ -41,6 +41,7 @@
 #include "base/path.h"
 #include "base/profile.h"
 #include "base/preferences.h"
+#include "apptheme.h"
 #include "uithemecommon.h"
 
 #ifdef Q_OS_WIN
@@ -80,9 +81,7 @@ void UIThemeManager::initInstance()
 
 UIThemeManager::UIThemeManager()
     : m_useCustomTheme {Preferences::instance()->useCustomUITheme()}
-#ifdef QBT_HAS_COLORSCHEME_OPTION
     , m_colorSchemeSetting {u"Appearance/ColorScheme"_s}
-#endif
     , m_trayIconStyleSetting {u"Appearance/TrayIconStyle"_s}
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))
     , m_useSystemIcons {Preferences::instance()->useSystemIcons()}
@@ -98,10 +97,11 @@ UIThemeManager::UIThemeManager()
             LogMsg(tr("Set app style failed. Unknown style: \"%1\"").arg(styleName), Log::WARNING);
     }
 
-#ifdef QBT_HAS_COLORSCHEME_OPTION
+#ifdef QBT_HAS_COLORSCHEME_SETTER
     applyColorScheme();
 #endif
 
+    // Available since Qt 6.5: also drives the "System" mode below.
     connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &UIThemeManager::onColorSchemeChanged);
 
     if (m_useCustomTheme)
@@ -129,6 +129,11 @@ UIThemeManager::UIThemeManager()
         applyPalette();
         applyStyleSheet();
     }
+    else
+    {
+        // Gutorrent design layer (src/gui/apptheme.h).
+        applyDesignTheme();
+    }
 }
 
 UIThemeManager *UIThemeManager::instance()
@@ -136,10 +141,10 @@ UIThemeManager *UIThemeManager::instance()
     return m_instance;
 }
 
-#ifdef QBT_HAS_COLORSCHEME_OPTION
 ColorScheme UIThemeManager::colorScheme() const
 {
-    return m_colorSchemeSetting.get(ColorScheme::System);
+    // Gutorrent design: three modes — Light (default), Dark, System.
+    return m_colorSchemeSetting.get(ColorScheme::Light);
 }
 
 void UIThemeManager::setColorScheme(const ColorScheme value)
@@ -147,11 +152,14 @@ void UIThemeManager::setColorScheme(const ColorScheme value)
     if (value == colorScheme())
         return;
 
+    // The choice is stored now and applied on the next start (as before), so
+    // the icon set and every cached color variant are reloaded consistently.
     m_colorSchemeSetting = value;
 }
 
 void UIThemeManager::applyColorScheme() const
 {
+#ifdef QBT_HAS_COLORSCHEME_SETTER
     switch (colorScheme())
     {
     case ColorScheme::System:
@@ -165,8 +173,8 @@ void UIThemeManager::applyColorScheme() const
         qApp->styleHints()->setColorScheme(Qt::ColorScheme::Dark);
         break;
     }
-}
 #endif
+}
 
 TrayIconStyle UIThemeManager::trayIconStyle() const
 {
@@ -188,10 +196,15 @@ void UIThemeManager::applyStyleSheet() const
 
 void UIThemeManager::onColorSchemeChanged()
 {
-    emit themeChanged();
-
     // workaround to refresh styled controls once color scheme is changed
     QApplication::setStyle(QApplication::style()->name());
+
+    // Gutorrent design layer: rebuild palette and stylesheet for the new mode
+    // before notifying, so painters that read colors see the new values.
+    if (!m_useCustomTheme)
+        applyDesignTheme();
+
+    emit themeChanged();
 }
 
 QIcon UIThemeManager::getIcon(const QString &iconId, [[maybe_unused]] const QString &fallback, const ColorMode colorMode) const
@@ -229,8 +242,9 @@ QIcon UIThemeManager::getSystrayIcon() const
 #ifdef Q_OS_WIN
     const auto colorMode = m_systemColorMode;
 #else
-    const auto colorMode = (qApp->styleHints()->colorScheme() == Qt::ColorScheme::Dark)
-            ? ColorMode::Dark : ColorMode::Light;
+    // Segue o modo escolhido no aplicativo, não o do sistema: com "Claro"
+    // explícito num SO escuro o ícone precisa continuar legível na bandeja.
+    const auto colorMode = isDarkMode() ? ColorMode::Dark : ColorMode::Light;
 #endif
     const QString fallback = (colorMode == ColorMode::Light)
             ? u"qbittorrent-tray-light"_s : u"qbittorrent-tray-dark"_s;
@@ -285,6 +299,45 @@ QColor UIThemeManager::getColor(const QString &id) const
 {
     const QColor color = m_themeSource->getColor(id, (isDarkTheme() ? ColorMode::Dark : ColorMode::Light));
     return color;
+}
+
+bool UIThemeManager::isUsingCustomTheme() const
+{
+    return m_useCustomTheme;
+}
+
+bool UIThemeManager::isDarkMode() const
+{
+    switch (colorScheme())
+    {
+    case ColorScheme::Dark:
+        return true;
+    case ColorScheme::Light:
+        return false;
+    case ColorScheme::System:
+        break;
+    }
+
+    // "De acordo com o computador": Qt expõe a preferência do SO desde 6.5.
+    // Onde a plataforma não sabe responder (alguns desktops Linux), a paleta
+    // em vigor é o último recurso.
+    const Qt::ColorScheme systemScheme = QApplication::styleHints()->colorScheme();
+    if (systemScheme != Qt::ColorScheme::Unknown)
+        return (systemScheme == Qt::ColorScheme::Dark);
+
+#ifdef Q_OS_WIN
+    return (m_systemColorMode == ColorMode::Dark);
+#else
+    return isDarkTheme();
+#endif
+}
+
+void UIThemeManager::applyDesignTheme()
+{
+    // The built-in design is palette + stylesheet only, so it composes with the
+    // style the user has chosen (Windows already defaults to Fusion, which is
+    // fully palette-driven).
+    AppTheme::apply(qApp, isDarkMode());
 }
 
 #ifdef Q_OS_WIN

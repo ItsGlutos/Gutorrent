@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>qBittorrent — Transferências</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#070E19; --chrome:#060B14; --bar:#0A1424; --side:#0A1526; --main:#0B1628; --thead:#091322;
+  --line:#16273D; --line-soft:#101E30; --row-line:#0F1D2F;
+  --hover:#0D1B2D; --sel:#0F2544; --sel-line:#27569C;
+  --ink:#F4F8FF; --ink-2:#D6E1F0; --ink-3:#A9BCD5; --ink-4:#7E92AC; --ink-5:#637690;
+  --blue:#3B7BE8; --blue-text:#7FA8FF; --green:#3ECF8E; --amber:#EFB55E; --red:#F0776F;
+  --sans:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:#070E19;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+::selection{background:#2C5BA8;color:#fff}
+:where(button,[tabindex="0"]):focus-visible{outline:2px solid #4C8DFF;outline-offset:2px}
+
+.app{height:100vh;min-height:720px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+
+.menubar{flex:0 0 36px;display:flex;align-items:center;gap:1px;padding:0 10px;background:var(--chrome);border-bottom:1px solid #0E1A2A;overflow-x:auto}
+.mark{width:20px;height:20px;margin-right:10px;border-radius:50%;display:block;flex:0 0 auto}
+.menu{appearance:none;background:none;border:0;color:#A9BDD6;font-size:12.5px;line-height:1;height:26px;padding:0 9px;border-radius:5px;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap}
+.menu:hover{background:#0F1D31;color:#F1F6FD}
+
+.actionbar{flex:0 0 64px;display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--bar);border-bottom:1px solid var(--line-soft)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:7px;border:1px solid #1C2F49;background:#0C1829;color:#D9E5F4;font-size:12.5px;font-weight:500;line-height:1;cursor:pointer;transition:background .14s,border-color .14s,color .14s,transform .08s;white-space:nowrap}
+.btn:hover{background:#11233A;border-color:#284663;color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn svg{width:15px;height:15px;flex:0 0 auto}
+.btn-primary{background:#fff;border-color:#fff;color:#08111F;font-weight:600;padding:0 16px}
+.btn-primary svg{color:#0A1B33}
+.btn-primary:hover{background:#E6EFFF;border-color:#E6EFFF;color:#08111F}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:7px;border:1px solid transparent;background:transparent;color:#9DB1CB;cursor:pointer;transition:background .14s,color .14s,border-color .14s;flex:0 0 auto}
+.icon-btn svg{width:16px;height:16px}
+.icon-btn:hover{background:#11233A;border-color:#1F3450;color:#F1F6FD}
+.icon-btn.quiet:hover{color:#F5A9A3;border-color:#3A2029;background:#2A1620}
+.vr{width:1px;height:24px;background:#17293F;margin:0 6px;flex:0 0 auto}
+.speeds{margin-left:auto;display:flex;align-items:center;gap:18px;padding-right:2px}
+.speed{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.speed .arw{width:12px;height:12px;color:var(--blue-text)}
+.speed .num{font-family:var(--mono);font-size:17px;font-weight:500;line-height:1;letter-spacing:-.01em;color:#fff;font-variant-numeric:tabular-nums}
+.speed .unit{font-size:11px;color:var(--ink-4);letter-spacing:.02em}
+
+.body{flex:1;min-height:0;display:flex}
+.sidebar{flex:0 0 252px;width:252px;background:var(--side);border-right:1px solid var(--line-soft);display:flex;flex-direction:column;padding:8px 0 0;min-height:0;overflow-y:auto;overflow-x:hidden}
+.section{padding:0 8px;margin:0 0 16px}
+.section-head{padding:8px 10px;font-size:11px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:#7C90AB}
+.filter{display:flex;align-items:center;gap:9px;width:100%;height:31px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:#BCCCE0;font-size:12.5px;line-height:1;text-align:left;cursor:pointer;transition:background .12s,color .12s,border-color .12s}
+.filter:hover{background:#0F1D31;color:#EEF4FC}
+.filter .f-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filter .f-n{margin-left:auto;font-family:var(--mono);font-size:11px;color:#71859F;font-variant-numeric:tabular-nums}
+.filter .hash{color:#5B7FA8;font-family:var(--mono);font-size:11px;margin-right:-4px}
+.filter.is-on{background:#12294A;border-color:#1D3F6D;color:#fff;font-weight:500}
+.filter.is-on .f-n{color:#A9C6FF}
+.filter.is-on .hash{color:#8FB4FF}
+.session{margin-top:auto;padding:14px 18px 16px;border-top:1px solid var(--line-soft)}
+.session .section-head{padding:0 0 8px}
+.sess-row{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;font-size:11.5px;color:#8DA2BE}
+.sess-row b{font-family:var(--mono);font-weight:500;font-size:11.5px;color:#D6E1F0;font-variant-numeric:tabular-nums}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--main)}
+.listhead{flex:0 0 56px;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line-soft)}
+.listhead h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.005em;color:#F4F8FF;white-space:nowrap}
+.count{font-size:12px;color:var(--ink-4);white-space:nowrap}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;height:34px;width:264px;padding:0 10px;border:1px solid #172A42;border-radius:7px;background:#091422;transition:border-color .15s,box-shadow .15s}
+.search:focus-within{border-color:#2E5FBF;box-shadow:0 0 0 3px rgba(59,123,232,.16)}
+.search svg{width:14px;height:14px;color:#7E92AC;flex:0 0 auto}
+.search input{flex:1;min-width:0;border:0;outline:0;background:none;color:#EAF1FB;font-family:inherit;font-size:12.5px}
+.search input::placeholder{color:#7A8FA9}
+.search input:focus-visible{outline:none}
+
+.tablewrap{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#1C3350 transparent}
+.tablewrap::-webkit-scrollbar{width:12px;height:12px}
+.tablewrap::-webkit-scrollbar-track{background:transparent}
+.tablewrap::-webkit-scrollbar-thumb{background:#1B3352;border:3px solid transparent;background-clip:padding-box;border-radius:8px}
+.tablewrap::-webkit-scrollbar-thumb:hover{background:#2A4C77;background-clip:padding-box;border:3px solid transparent}
+.grid{--cols:minmax(0,1fr) 88px 128px 132px 72px 60px 96px 92px 84px;display:grid;grid-template-columns:var(--cols);align-items:center;padding:8px 20px}
+.thead{position:sticky;top:0;z-index:2;height:34px;background:var(--thead);border-bottom:1px solid #15273E}
+.th{display:flex;align-items:center;gap:5px;min-width:0;font-size:11px;font-weight:600;letter-spacing:.07em;white-space:nowrap;text-transform:uppercase;color:#8CA1BD}
+.th.num{justify-content:flex-end}
+.th .caret{width:10px;height:10px;color:#8FB4FF;flex:0 0 auto}
+.row{height:46px;border-bottom:1px solid var(--row-line);color:#DCE6F3;cursor:default;outline:none}
+.row:hover{background:var(--hover)}
+.row.is-sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-line)}
+.row.is-sel:hover{background:#11294C}
+.row:focus-visible{outline:2px solid #4C8DFF;outline-offset:-2px}
+.c{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:10px}
+.c.r{text-align:right;padding-right:0}
+.name{font-size:13px;color:#E4EDF9}
+.is-sel .name{color:#fff;font-weight:500}
+.mono{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+.c-size{font-family:var(--mono);font-size:11.5px;color:#A6B9D2;font-variant-numeric:tabular-nums}
+.dim{color:#7E92AC}
+.bright{color:#EAF1FB}
+.prog{display:flex;align-items:center;gap:9px;padding-right:6px}
+.track{position:relative;flex:1;max-width:74px;height:4px;border-radius:99px;background:#132A44;overflow:hidden}
+.is-sel .track{background:#17324F}
+.fill{height:100%;border-radius:99px;transform-origin:left center;animation:fill-in .55s cubic-bezier(.16,1,.3,1) both}
+@keyframes fill-in{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.pct{font-family:var(--mono);font-size:11px;color:#A9BCD5;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.is-sel .pct{color:#D6E6FF}
+.st{display:inline-flex;align-items:center;gap:8px;font-size:12px;min-width:0;max-width:100%}
+.dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
+.st .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.statusbar{flex:0 0 30px;height:30px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--chrome);border-top:1px solid #0E1A2A;font-size:11.5px;color:#8DA2BE}
+.sb{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.ok{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.sb b{font-family:var(--mono);font-weight:500;color:#D6E1F0;font-variant-numeric:tabular-nums}
+.sb-right{margin-left:auto}
+.sb-btn{display:inline-flex;align-items:center;gap:8px;height:22px;padding:0 9px;border-radius:5px;border:1px solid #1A2C44;background:#0A1524;color:#9DB1CB;font-size:11px;cursor:pointer}
+.sb-btn:hover{color:#E6EEF9;border-color:#27425F}
+.sb-btn .off{color:#71859F}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:340px;padding:40px 20px;text-align:center}
+.empty h2{margin:0;font-size:14px;font-weight:600;color:#D6E1F0}
+.empty p{margin:0;font-size:12.5px;color:#8DA2BE;max-width:340px;line-height:1.5}
+.empty .btn{margin-top:6px}
+
+@media (max-width:1100px){
+  .grid{--cols:minmax(0,1fr) 88px 128px 132px 72px 96px;padding:8px 14px}
+  .c-peers,.c-up,.c-eta{display:none}
+  .speeds{gap:12px}
+}
+@media (max-width:900px){
+  .body{flex-direction:column}
+  .sidebar{flex:0 0 auto;width:auto;flex-direction:row;align-items:center;gap:6px;padding:10px 12px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line-soft)}
+  .section{display:contents}
+  .section-head,.session{display:none}
+  .filter{width:auto;white-space:nowrap;border-color:#16263C;height:30px}
+  .grid{--cols:minmax(0,1fr) 112px;padding:8px 12px}
+  .c-size,.c-status,.c-seeds,.c-down{display:none}
+  .actionbar{height:auto;flex:0 0 auto;flex-wrap:wrap;padding:10px 12px;gap:6px}
+  .btn{padding:0 12px}
+  .speeds{margin-left:auto}
+  .listhead{height:auto;flex:0 0 auto;flex-wrap:wrap;padding:12px;gap:8px}
+  .search{width:100%;margin-left:0}
+  .sb-port,.sb-alt{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</helmet>
+
+<div class="app">
+  <header class="menubar">
+    <img class="mark" src="/_blob/0526d31b635e7b1f4748bb0e6a660b30" alt="qBittorrent">
+    <button class="menu">Arquivo</button>
+    <button class="menu">Editar</button>
+    <button class="menu">Exibir</button>
+    <button class="menu">Ferramentas</button>
+    <button class="menu">Plugins</button>
+    <button class="menu">Ajuda</button>
+  </header>
+
+  <div class="actionbar">
+    <button class="btn btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Adicionar torrent
+    </button>
+    <button class="btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 13.4a4.5 4.5 0 0 0 6.4 0l2.3-2.3a4.5 4.5 0 0 0-6.4-6.4l-1.3 1.3"/><path d="M13.4 10.6a4.5 4.5 0 0 0-6.4 0l-2.3 2.3a4.5 4.5 0 0 0 6.4 6.4l1.3-1.3"/></svg>
+      Adicionar link
+    </button>
+    <span class="vr" aria-hidden="true"></span>
+    <button class="icon-btn" title="Retomar" aria-label="Retomar">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+    </button>
+    <button class="icon-btn" title="Pausar" aria-label="Pausar">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7.4" y="4.8" width="3.4" height="14.4" rx="1.2"/><rect x="13.2" y="4.8" width="3.4" height="14.4" rx="1.2"/></svg>
+    </button>
+    <button class="icon-btn quiet" title="Excluir" aria-label="Excluir">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6.5 7l.9 11.2A2 2 0 0 0 9.4 20h5.2a2 2 0 0 0 2-1.8L17.5 7"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/></svg>
+    </button>
+    <span class="vr" aria-hidden="true"></span>
+    <button class="icon-btn" title="Abrir pasta de destino" aria-label="Abrir pasta de destino">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.2A1.7 1.7 0 0 1 5.2 5.5h3.4l1.8 2h8.4a1.7 1.7 0 0 1 1.7 1.7v8.1a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7z"/></svg>
+    </button>
+    <button class="icon-btn" title="Criar torrent" aria-label="Criar torrent">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 8.2 12 3.5 3.5 8.2v7.6L12 20.5l8.5-4.7z"/><path d="M3.5 8.2 12 12.9l8.5-4.7M12 12.9v7.6"/></svg>
+    </button>
+
+    <div class="speeds" role="status" aria-label="Velocidade total da sessão">
+      <span class="speed">
+        <svg class="arw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5v14M6.6 13.1 12 18.5l5.4-5.4"/></svg>
+        <span class="num">34,3</span><span class="unit">MiB/s</span>
+      </span>
+      <span class="speed">
+        <svg class="arw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5v-14M6.6 10.9 12 5.5l5.4 5.4"/></svg>
+        <span class="num">19,8</span><span class="unit">MiB/s</span>
+      </span>
+    </div>
+    <span class="vr" aria-hidden="true"></span>
+    <button class="icon-btn" title="Opções" aria-label="Opções">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h7M16 8h4M4 16h4M12 16h8"/><circle cx="13.5" cy="8" r="2.1"/><circle cx="9.5" cy="16" r="2.1"/></svg>
+    </button>
+    <button class="icon-btn" title="Bloquear interface" aria-label="Bloquear interface">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg>
+    </button>
+  </div>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="section">
+        <div class="section-head">Status</div>
+        <sc-for list="{{ statusItems }}" as="f" hint-placeholder-count="8">
+          <button class="filter {{ f.cls }}" aria-current="{{ f.current }}" onClick="{{ f.pick }}">
+            <span class="f-label">{{ f.label }}</span>
+            <span class="f-n">{{ f.count }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div class="section">
+        <div class="section-head">Categorias</div>
+        <sc-for list="{{ catItems }}" as="f" hint-placeholder-count="3">
+          <button class="filter {{ f.cls }}" aria-current="{{ f.current }}" onClick="{{ f.pick }}">
+            <span class="f-label">{{ f.label }}</span>
+            <span class="f-n">{{ f.count }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div class="section">
+        <div class="section-head">Etiquetas</div>
+        <sc-for list="{{ tagItems }}" as="f" hint-placeholder-count="3">
+          <button class="filter {{ f.cls }}" aria-current="{{ f.current }}" onClick="{{ f.pick }}">
+            <span class="hash">#</span><span class="f-label">{{ f.label }}</span>
+            <span class="f-n">{{ f.count }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div class="session">
+        <div class="section-head">Sessão</div>
+        <div class="sess-row"><span>Baixado</span><b>84,2 GB</b></div>
+        <div class="sess-row"><span>Enviado</span><b>31,7 GB</b></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="listhead">
+        <h1>{{ title }}</h1>
+        <span class="count">{{ countLabel }}</span>
+        <label class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 4 4"/></svg>
+          <input type="text" placeholder="Filtrar torrents" aria-label="Filtrar torrents" autocomplete="off" spellcheck="false" value="{{ query }}" onInput="{{ onQuery }}">
+        </label>
+      </div>
+
+      <div class="tablewrap" role="grid" aria-label="Lista de torrents">
+        <div class="grid thead" role="row">
+          <div class="th" role="columnheader">Nome
+            <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+          </div>
+          <div class="th num c-size" role="columnheader">Tamanho</div>
+          <div class="th c-prog" role="columnheader">Progresso</div>
+          <div class="th c-status" role="columnheader">Status</div>
+          <div class="th num c-seeds" role="columnheader">Sementes</div>
+          <div class="th num c-peers" role="columnheader">Pares</div>
+          <div class="th num c-down" role="columnheader">Download</div>
+          <div class="th num c-up" role="columnheader">Upload</div>
+          <div class="th num c-eta" role="columnheader">Restante</div>
+        </div>
+
+        <sc-for list="{{ rows }}" as="row" hint-placeholder-count="12">
+          <div class="grid row {{ row.selClass }}" role="row" tabindex="0" aria-selected="{{ row.selected }}" onClick="{{ row.pick }}" onKeyDown="{{ row.key }}">
+            <div class="c name" role="gridcell" title="{{ row.name }}">{{ row.name }}</div>
+            <div class="c r c-size" role="gridcell">{{ row.size }}</div>
+            <div class="c c-prog" role="gridcell">
+              <div class="prog">
+                <div class="track"><div class="fill" style="width:{{ row.pct }}%;background:{{ row.fill }};animation-delay:{{ row.delay }}ms"></div></div>
+                <span class="pct">{{ row.pct }}%</span>
+              </div>
+            </div>
+            <div class="c c-status" role="gridcell">
+              <span class="st" style="color:{{ row.text }}"><span class="dot" style="background:{{ row.dot }}"></span><span class="t">{{ row.status }}</span></span>
+            </div>
+            <div class="c r mono {{ row.seedsCls }}" role="gridcell">{{ row.seeds }}</div>
+            <div class="c r mono {{ row.peersCls }}" role="gridcell">{{ row.peers }}</div>
+            <div class="c r mono {{ row.downCls }}" role="gridcell">{{ row.down }}</div>
+            <div class="c r mono {{ row.upCls }}" role="gridcell">{{ row.up }}</div>
+            <div class="c r mono {{ row.etaCls }}" role="gridcell">{{ row.eta }}</div>
+          </div>
+        </sc-for>
+
+        <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+          <div class="empty">
+            <h2>Nenhum torrent aqui</h2>
+            <p>Nada corresponde a este filtro. Limpe a busca ou volte para a lista completa.</p>
+            <button class="btn" onClick="{{ clearAll }}">Ver todos os torrents</button>
+          </div>
+        </sc-if>
+      </div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span class="sb"><span class="ok" aria-hidden="true"></span>Conectado</span>
+    <span class="sb">428 nós DHT</span>
+    <span class="sb sb-port">Porta 51413 aberta</span>
+    <span class="sb sb-right">Espaço livre <b>1,42 TB</b></span>
+    <button class="sb-btn sb-alt" title="Limites de velocidade alternativos">Limites alternativos <span class="off">desligados</span></button>
+  </footer>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+const STATE_STYLE = {
+  down:  { label: 'Baixando',          dot: '#7BA6FF', text: '#C9DBF7', fill: '#3B7BE8' },
+  seed:  { label: 'Semeando',          dot: '#3ECF8E', text: '#BFEBD9', fill: '#2E9E75' },
+  done:  { label: 'Concluído',         dot: '#5E7A9B', text: '#A9BCD5', fill: '#2B4767' },
+  stop:  { label: 'Parado',            dot: '#8FA3BE', text: '#A9BCD5', fill: '#2B4767' },
+  check: { label: 'Verificando',       dot: '#EFB55E', text: '#F0C98F', fill: '#C08D3A' },
+  error: { label: 'Arquivos ausentes', dot: '#F0776F', text: '#F5A9A3', fill: '#A8413A' }
+};
+
+const TORRENTS = [
+  { id: 'ubuntu',  name: 'Ubuntu 24.04.2 LTS Desktop — amd64',        cat: 'sistemas',    tags: ['arquivo'],    size: '5,9 GB',  pct: 68,  state: 'down',  seeds: '34', peers: '112', down: '24,8 MiB/s', up: '1,2 MiB/s',   eta: '1m 26s' },
+  { id: 'mint',    name: 'Linux Mint 22.1 Cinnamon — 64-bit',          cat: 'sistemas',    tags: ['arquivo'],    size: '2,9 GB',  pct: 45,  state: 'down',  seeds: '12', peers: '38',  down: '6,4 MiB/s',  up: '410 KiB/s',   eta: '4m 12s' },
+  { id: 'debian',  name: 'Debian 12.9 netinst (non-free firmware)',   cat: 'sistemas',    tags: [],             size: '693 MB',  pct: 92,  state: 'down',  seeds: '9',  peers: '21',  down: '3,1 MiB/s',  up: '128 KiB/s',   eta: '18s' },
+  { id: 'arch',    name: 'Arch Linux 2025.02.01 — x86_64',             cat: 'sistemas',    tags: ['seedbox'],    size: '1,1 GB',  pct: 100, state: 'seed',  seeds: '14', peers: '6',   down: '',           up: '4,1 MiB/s',   eta: '' },
+  { id: 'fedora',  name: 'Fedora Workstation 41 — Live x86_64',        cat: 'sistemas',    tags: ['prioridade'], size: '2,3 GB',  pct: 34,  state: 'stop',  seeds: '0',  peers: '0',   down: '',           up: '',            eta: '' },
+  { id: 'blender', name: 'Blender 4.4 — Demo Files',                   cat: 'ferramentas', tags: ['seedbox'],    size: '22,6 GB', pct: 100, state: 'seed',  seeds: '41', peers: '8',   down: '',           up: '11,7 MiB/s',  eta: '' },
+  { id: 'gimp',    name: 'GIMP 3.0 — AppImage',                        cat: 'ferramentas', tags: [],             size: '412 MB',  pct: 100, state: 'check', seeds: '0',  peers: '0',   down: '',           up: '',            eta: '' },
+  { id: 'k8s',     name: 'Kubernetes v1.32.1 — binários de release',   cat: 'ferramentas', tags: ['arquivo'],    size: '486 MB',  pct: 100, state: 'done',  seeds: '0',  peers: '0',   down: '',           up: '',            eta: '' },
+  { id: 'qbt',     name: 'qBittorrent 5.0.3 — código-fonte',           cat: 'ferramentas', tags: [],             size: '12,4 MB', pct: 100, state: 'done',  seeds: '3',  peers: '1',   down: '',           up: '',            eta: '' },
+  { id: 'libre',   name: 'LibreOffice 25.2 — AppImage',                cat: 'ferramentas', tags: ['prioridade'], size: '318 MB',  pct: 87,  state: 'error', seeds: '0',  peers: '0',   down: '',           up: '',            eta: '' },
+  { id: 'bbb',     name: 'Big Buck Bunny — 2160p60 (filme aberto)',    cat: 'midia',       tags: [],             size: '1,8 GB',  pct: 100, state: 'seed',  seeds: '22', peers: '4',   down: '',           up: '2,3 MiB/s',   eta: '' },
+  { id: 'sintel',  name: 'Sintel — 4K (filme aberto)',                 cat: 'midia',       tags: [],             size: '4,7 GB',  pct: 62,  state: 'stop',  seeds: '0',  peers: '0',   down: '',           up: '',            eta: '' }
+];
+
+const FILTERS = [
+  { key: 'todos',    label: 'Todos',        title: 'Todos os torrents', test: () => true },
+  { key: 'down',     label: 'Baixando',     title: 'Baixando',          test: t => t.state === 'down' },
+  { key: 'seed',     label: 'Semeando',     title: 'Semeando',          test: t => t.state === 'seed' },
+  { key: 'done',     label: 'Concluídos',   title: 'Concluídos',        test: t => t.state === 'done' },
+  { key: 'active',   label: 'Ativos',       title: 'Ativos',            test: t => t.state === 'down' || t.state === 'seed' },
+  { key: 'stop',     label: 'Parados',      title: 'Parados',           test: t => t.state === 'stop' },
+  { key: 'check',    label: 'Verificando',  title: 'Verificando',       test: t => t.state === 'check' },
+  { key: 'error',    label: 'Com erro',     title: 'Com erro',          test: t => t.state === 'error' }
+];
+
+const CATEGORIES = [
+  { key: 'cat:sistemas',    label: 'Sistemas',    title: 'Sistemas',    test: t => t.cat === 'sistemas' },
+  { key: 'cat:ferramentas', label: 'Ferramentas', title: 'Ferramentas', test: t => t.cat === 'ferramentas' },
+  { key: 'cat:midia',       label: 'Mídia',       title: 'Mídia',       test: t => t.cat === 'midia' }
+];
+
+const TAGS = [
+  { key: 'tag:arquivo',    label: 'arquivo',    title: '#arquivo',    test: t => t.tags.indexOf('arquivo') !== -1 },
+  { key: 'tag:seedbox',    label: 'seedbox',    title: '#seedbox',    test: t => t.tags.indexOf('seedbox') !== -1 },
+  { key: 'tag:prioridade', label: 'prioridade', title: '#prioridade', test: t => t.tags.indexOf('prioridade') !== -1 }
+];
+
+const ALL_FILTERS = FILTERS.concat(CATEGORIES, TAGS);
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'todos', query: '', sel: 'ubuntu' };
+  }
+
+  renderVals() {
+    const state = this.state || {};
+    const activeKey = state.filter || 'todos';
+    const query = state.query || '';
+    const selected = state.sel || '';
+    const active = ALL_FILTERS.filter(f => f.key === activeKey)[0] || FILTERS[0];
+    const q = query.trim().toLowerCase();
+
+    const base = TORRENTS.filter(active.test);
+    const list = q ? base.filter(t => t.name.toLowerCase().indexOf(q) !== -1) : base;
+
+    const item = (f) => ({
+      key: f.key,
+      label: f.label,
+      count: TORRENTS.filter(f.test).length,
+      cls: f.key === activeKey ? 'is-on' : '',
+      current: f.key === activeKey,
+      pick: () => this.setState({ filter: f.key })
+    });
+
+    const rows = list.map((t, i) => {
+      const s = STATE_STYLE[t.state];
+      const isSel = t.id === selected;
+      const zero = (v) => !v || v === '0';
+      return {
+        id: t.id,
+        name: t.name,
+        size: t.size,
+        status: s.label,
+        pct: t.pct,
+        fill: s.fill,
+        dot: s.dot,
+        text: s.text,
+        delay: i * 22,
+        seeds: t.seeds || '—',
+        peers: t.peers || '—',
+        down: t.down || '—',
+        up: t.up || '—',
+        eta: t.eta || '—',
+        seedsCls: zero(t.seeds) ? 'dim' : '',
+        peersCls: zero(t.peers) ? 'dim' : '',
+        downCls: zero(t.down) ? 'dim' : 'bright',
+        upCls: zero(t.up) ? 'dim' : '',
+        etaCls: zero(t.eta) ? 'dim' : '',
+        selClass: isSel ? 'is-sel' : '',
+        selected: isSel,
+        pick: () => this.setState({ sel: t.id }),
+        key: (e) => {
+          if (e && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            this.setState({ sel: t.id });
+          }
+        }
+      };
+    });
+
+    return {
+      statusItems: FILTERS.map(item),
+      catItems: CATEGORIES.map(item),
+      tagItems: TAGS.map(item),
+      rows: rows,
+      isEmpty: rows.length === 0,
+      title: active.title,
+      countLabel: rows.length + (rows.length === 1 ? ' torrent' : ' torrents'),
+      query: query,
+      onQuery: (e) => this.setState({ query: e.target.value }),
+      clearAll: () => this.setState({ filter: 'todos', query: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

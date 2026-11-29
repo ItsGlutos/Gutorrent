@@ -48,6 +48,12 @@ public:
 private:
     void applyUITheme();
 
+    // Gutorrent design layer (src/gui/apptheme.h): slim bar used when the
+    // built-in design is active; paintDefault() keeps the previous rendering
+    // for custom UI themes and compact cells.
+    void paintDefault(QPainter *painter, const QStyleOptionViewItem &option, const QString &text, int progress, const QColor &color) const;
+    void paintDesign(QPainter *painter, const QStyleOptionViewItem &option, const QString &text, int progress, const QColor &color) const;
+
     QColor m_chunkColor;
     // for painting progressbar with stylesheet option, a dummy progress bar is required
     QProgressBar m_dummyProgressBar;

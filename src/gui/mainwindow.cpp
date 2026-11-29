@@ -56,7 +56,9 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QString>
+#include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 
 #ifdef Q_OS_WIN
 #include <QCryptographicHash>
@@ -305,6 +307,37 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 #endif
 
     m_ui->centralWidgetLayout->addWidget(m_tabs);
+
+    // ── Gutorrent design layer (src/gui/apptheme.h) ─────────────────────────
+    // Object names anchor the QSS rules for the tabs and the filter controls;
+    // the first toolbar action is promoted to the primary (accent) action.
+    // A custom UI theme keeps its own selectors and its own icon choices.
+    if (!UIThemeManager::instance()->isUsingCustomTheme())
+    {
+        m_tabs->setObjectName(u"mainTabs"_s);
+        m_columnFilterEdit->setObjectName(u"columnFilterEdit"_s);
+        m_columnFilterComboBox->setObjectName(u"columnFilterCombo"_s);
+
+        if (auto *openButton = qobject_cast<QToolButton *>(m_ui->toolBar->widgetForAction(m_ui->actionOpen)))
+        {
+            openButton->setProperty("primary", true);
+
+            // The primary button is the accent blue in both modes, so it always
+            // needs the light icon variant (the light set is drawn for dark
+            // surfaces and would vanish on blue in light mode). A button with a
+            // default action re-syncs its icon from the action, hence the
+            // re-application on every action change.
+            const auto applyPrimaryIcon = [openButton]
+            {
+                openButton->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s, {}, ColorMode::Dark));
+            };
+            applyPrimaryIcon();
+            connect(m_ui->actionOpen, &QAction::changed, openButton, applyPrimaryIcon);
+
+            openButton->style()->unpolish(openButton);
+            openButton->style()->polish(openButton);
+        }
+    }
 
     m_queueSeparator = m_ui->toolBar->insertSeparator(m_ui->actionTopQueuePos);
     m_queueSeparatorMenu = m_ui->menuEdit->insertSeparator(m_ui->actionTopQueuePos);

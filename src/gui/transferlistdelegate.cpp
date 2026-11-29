@@ -29,10 +29,54 @@
 
 #include "transferlistdelegate.h"
 
+#include <algorithm>
+
 #include <QModelIndex>
 
 #include "base/preferences.h"
+#include "apptheme.h"
 #include "transferlistmodel.h"
+#include "uithememanager.h"
+
+namespace
+{
+    // Gutorrent design layer (src/gui/apptheme.h): the progress bar follows the
+    // torrent state, as in the approved prototype.
+    QColor progressColor(const BitTorrent::TorrentState state, const AppTheme::Tokens &tokens)
+    {
+        using namespace BitTorrent;
+
+        switch (state)
+        {
+        case TorrentState::Downloading:
+        case TorrentState::StalledDownloading:
+        case TorrentState::DownloadingMetadata:
+        case TorrentState::ForcedDownloadingMetadata:
+        case TorrentState::ForcedDownloading:
+            return tokens.accent;
+        case TorrentState::Uploading:
+        case TorrentState::StalledUploading:
+        case TorrentState::ForcedUploading:
+            return tokens.success;
+        case TorrentState::CheckingDownloading:
+        case TorrentState::CheckingUploading:
+        case TorrentState::CheckingResumeData:
+        case TorrentState::Moving:
+            return tokens.warning;
+        case TorrentState::Error:
+        case TorrentState::MissingFiles:
+            return tokens.danger;
+        case TorrentState::QueuedDownloading:
+        case TorrentState::QueuedUploading:
+        case TorrentState::StoppedDownloading:
+        case TorrentState::StoppedUploading:
+        case TorrentState::Unknown:
+            return tokens.progressMuted;
+        }
+
+        return tokens.accent;
+    }
+}
 
 TransferListDelegate::TransferListDelegate(QObject *parent)
     : QStyledItemDelegate(parent)
@@ -53,7 +97,11 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
     }
 
     QSize size = QStyledItemDelegate::sizeHint(option, index);
-    size.setHeight(std::max(m_nameColHeight, size.height()));
+    // Gutorrent design layer: generous row height (see AppTheme::Tokens::rowHeight).
+    // Custom UI themes keep the row height derived from their own font/icon.
+    static const int themeRowHeight = UIThemeManager::instance()->isUsingCustomTheme()
+            ? 0 : AppTheme::tokens(true).rowHeight;
+    size.setHeight(std::max({m_nameColHeight, size.height(), themeRowHeight}));
     return size;
 }
 
@@ -86,7 +134,9 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
             QStyleOptionViewItem customOption {option};
             customOption.state.setFlag(QStyle::State_Enabled, isEnableState(torrentState));
 
-            const QColor color = Preferences::instance()->getProgressBarFollowsTextColor() ? index.data(Qt::ForegroundRole).value<QColor>() : QColor();
+            const QColor color = Preferences::instance()->getProgressBarFollowsTextColor()
+                    ? index.data(Qt::ForegroundRole).value<QColor>()
+                    : progressColor(torrentState, AppTheme::tokens(AppTheme::isDark()));
 
             m_progressBarPainter.paint(painter, customOption, index.data().toString(), progress, color);
         }

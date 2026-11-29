@@ -45,6 +45,7 @@ add_library(qbt_gui STATIC
     addnewtorrentdialog.h
     addtorrentparamswidget.h
     advancedsettings.h
+    apptheme.h
     autoexpandabledialog.h
     banlistoptionsdialog.h
     color.h
@@ -156,6 +157,7 @@ add_library(qbt_gui STATIC
     addnewtorrentdialog.cpp
     addtorrentparamswidget.cpp
     advancedsettings.cpp
+    apptheme.cpp
     autoexpandabledialog.cpp
     banlistoptionsdialog.cpp
     cookiesdialog.cpp

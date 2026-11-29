@@ -120,6 +120,10 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     , m_listModel {new TransferListModel(this)}
     , m_sortFilterModel {new TransferListSortModel(this)}
 {
+    // Gutorrent design layer (src/gui/apptheme.h): object name anchors the
+    // QSS rules for the transfer list (background, rows, header).
+    setObjectName(u"transferList"_s);
+
     // Load settings
     const bool columnLoaded = loadSettings();
 
@@ -203,6 +207,12 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
         if ((columnWidth(i) <= 0) && (!isColumnHidden(i)))
             resizeColumnToContents(i);
     }
+
+    // Gutorrent design layer (src/gui/apptheme.h): on a fresh profile, make
+    // room for the slim progress bar + percentage of the approved prototype.
+    // Existing profiles keep the widths the user has chosen.
+    if (!columnLoaded && !UIThemeManager::instance()->isUsingCustomTheme())
+        header()->resizeSection(TransferListModel::TR_PROGRESS, 150);
 
     setContextMenuPolicy(Qt::CustomContextMenu);
 

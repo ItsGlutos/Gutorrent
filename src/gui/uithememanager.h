@@ -40,15 +40,18 @@
 #include <QString>
 
 #include "base/settingvalue.h"
+#include "colorscheme.h"
 #include "trayiconstyle.h"
 #include "uithemesource.h"
 
+// Qt 6.8 is the first version that lets the application *override* the color
+// scheme (QStyleHints::setColorScheme()). Reading the system scheme, and the
+// colorSchemeChanged signal, exist since Qt 6.5 (our minimum is 6.6). The
+// three-mode choice itself is version independent: the design layer paints the
+// palette and the stylesheet, so Light/Dark work even when Qt cannot override
+// the system hint.
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 8, 0))
-#define QBT_HAS_COLORSCHEME_OPTION
-#endif
-
-#ifdef QBT_HAS_COLORSCHEME_OPTION
-#include "colorscheme.h"
+#define QBT_HAS_COLORSCHEME_SETTER
 #endif
 
 class UIThemeManager final : public QObject
@@ -61,19 +64,27 @@ public:
     static void freeInstance();
     static UIThemeManager *instance();
 
-#ifdef QBT_HAS_COLORSCHEME_OPTION
+    // Gutorrent design layer: the three-mode appearance choice.
+    // Light is the default; System follows the OS.
     ColorScheme colorScheme() const;
     void setColorScheme(ColorScheme value);
-#endif
+
     TrayIconStyle trayIconStyle() const;
     void setTrayIconStyle(TrayIconStyle value);
 
     QIcon getIcon(const QString &iconId, const QString &fallback = {}) const;
+    // Forced color variant: for widgets whose own background is fixed (e.g. the
+    // accent primary button needs the light icon in both modes).
+    QIcon getIcon(const QString &iconId, const QString &fallback, ColorMode colorMode) const;
     QIcon getSystrayIcon() const;
     QIcon getFlagIcon(const QString &countryIsoCode) const;
     QPixmap getScaledPixmap(const QString &iconId, int height) const;
 
     QColor getColor(const QString &id) const;
+
+    // Gutorrent design layer (src/gui/apptheme.h): tells painters whether the
+    // built-in design is active, so custom UI themes keep their own rendering.
+    bool isUsingCustomTheme() const;
 
 #ifdef Q_OS_WIN
     void updateSystemColorMode();
@@ -89,17 +100,17 @@ private:
     void applyStyleSheet() const;
     void onColorSchemeChanged();
 
-#ifdef QBT_HAS_COLORSCHEME_OPTION
-    void applyColorScheme() const;
-#endif
+    // Gutorrent design layer: applies AppTheme when no custom UI theme is set.
+    void applyDesignTheme();
+    bool isDarkMode() const;
 
-    QIcon getIcon(const QString &iconId, const QString &fallback, ColorMode colorMode) const;
+    // Only effective with Qt >= 6.8 (see QBT_HAS_COLORSCHEME_SETTER); on older
+    // versions the palette/stylesheet path still honors the three modes.
+    void applyColorScheme() const;
 
     static UIThemeManager *m_instance;
     const bool m_useCustomTheme;
-#ifdef QBT_HAS_COLORSCHEME_OPTION
     SettingValue<ColorScheme> m_colorSchemeSetting;
-#endif
     SettingValue<TrayIconStyle> m_trayIconStyleSetting;
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))
     const bool m_useSystemIcons;

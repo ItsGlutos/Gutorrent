@@ -28,6 +28,7 @@
 
 #include "statusbar.h"
 
+#include <QFont>
 #include <QFrame>
 #include <QLabel>
 #include <QPushButton>
@@ -37,6 +38,7 @@
 #include "base/bittorrent/sessionstatus.h"
 #include "base/preferences.h"
 #include "base/utils/misc.h"
+#include "apptheme.h"
 #include "speedlimitdialog.h"
 #include "uithememanager.h"
 #include "utils.h"
@@ -92,6 +94,14 @@ StatusBar::StatusBar(QWidget *parent)
 
     m_upSpeedLbl = createSpeedButton(UIThemeManager::instance()->getIcon(u"upload"_s, u"seeding"_s), this);
     connect(m_upSpeedLbl, &QAbstractButton::clicked, this, &StatusBar::capSpeed);
+
+    // Gutorrent design layer (src/gui/apptheme.h): the session speeds carry the
+    // numeric (monospaced) typography of the approved prototype.
+    const QFont numericFont = AppTheme::numericFont();
+    m_dlSpeedLbl->setObjectName(u"dlSpeedLabel"_s);
+    m_dlSpeedLbl->setFont(numericFont);
+    m_upSpeedLbl->setObjectName(u"upSpeedLabel"_s);
+    m_upSpeedLbl->setFont(numericFont);
 
     m_freeDiskSpaceLbl = new QLabel(tr("Free space: N/A"));
     m_freeDiskSpaceLbl->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
