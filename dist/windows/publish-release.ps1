@@ -20,12 +20,18 @@
 param(
     [string]$Tag,
     [string]$Notes = '',
+    [string]$NotesFile,
     [string]$Token,
     [switch]$SkipPush,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($NotesFile) {
+    if (-not (Test-Path $NotesFile)) { throw "Notes file not found: $NotesFile" }
+    $Notes = Get-Content $NotesFile -Raw
+}
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repoSlug = 'ItsGlutos/Gutorrent'
