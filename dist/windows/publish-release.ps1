@@ -23,6 +23,7 @@ param(
     [string]$NotesFile,
     [string]$Token,
     [switch]$SkipPush,
+    [switch]$Force,
     [switch]$DryRun
 )
 
@@ -70,6 +71,13 @@ if (-not $DryRun) {
     if (-not $SkipPush) {
         $dirty = git -C $repoRoot status --porcelain
         if ($dirty) { throw "Working tree is not clean. Commit the changes first." }
+
+        # Every published change needs a new version, otherwise existing
+        # installations would never see it as an update.
+        $remoteTag = git -C $repoRoot ls-remote --tags origin "refs/tags/$Tag"
+        if ($remoteTag -and -not $Force) {
+            throw "Tag $Tag already exists. Bump the version in src/base/version.h (e.g. alpha2) before publishing."
+        }
 
         Write-Host '==> Pushing master' -ForegroundColor Cyan
         git -C $repoRoot push origin master
