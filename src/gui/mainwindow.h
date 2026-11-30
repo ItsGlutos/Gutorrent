@@ -45,6 +45,7 @@ class QSplitter;
 class QString;
 class QTabWidget;
 class QTimer;
+class QLabel;
 
 class AboutDialog;
 class DownloadFromURLDialog;
@@ -61,6 +62,10 @@ class StatusBar;
 class TorrentCreatorDialog;
 class TransferListFiltersWidget;
 class TransferListWidget;
+class DesignFilterBar;
+class DesignSessionBar;
+class DesignSidebar;
+class DesignTopBar;
 
 struct PluginInfo;
 
@@ -205,6 +210,9 @@ private:
     void showStatusBar(bool show);
     void showFiltersSidebar(bool show);
     void applyTransferListFilter();
+    void applyDesignStatus(int status);
+    void showDesignTool(int index);
+    void updateDesignSession();
     void refreshWindowTitle();
     void refreshTrayIconTooltip();
 
@@ -261,6 +269,13 @@ private:
     PowerManagement *m_pwr = nullptr;
     QTimer *m_preventTimer = nullptr;
     QMenu *m_toolbarMenu = nullptr;
+
+    bool m_designMode = false;    DesignSidebar *m_designSidebar = nullptr;
+    DesignTopBar *m_designTopBar = nullptr;
+    DesignSessionBar *m_designSessionBar = nullptr;
+    DesignFilterBar *m_designFilterBar = nullptr;
+    QLabel *m_designFooterLabel = nullptr;
+    QTimer *m_designTimer = nullptr;
 
     SettingValue<bool> m_storeExecutionLogEnabled;
     SettingValue<bool> m_storeDownloadTrackerFavicon;

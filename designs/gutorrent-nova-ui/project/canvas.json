@@ -1,0 +1,31 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-29T23:40:00Z" },
+  "title": "Gutorrent — nova interface",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1280, "h": 760, "title": "Desktop · Claro", "expand": "fill" },
+    "Desktop-Escuro.dc.html": { "x": 1360, "y": 0, "w": 1280, "h": 760, "title": "Desktop · Escuro", "expand": "fill" },
+    "Mobile-Claro.dc.html": { "x": 0, "y": 1060, "w": 390, "h": 844, "title": "Mobile · Claro" },
+    "Mobile-Escuro.dc.html": { "x": 470, "y": 1060, "w": 390, "h": 844, "title": "Mobile · Escuro" }
+  },
+  "order": ["Main.dc.html", "Desktop-Escuro.dc.html", "Mobile-Claro.dc.html", "Mobile-Escuro.dc.html"],
+  "notes": {
+    "titulo": {
+      "x": 0,
+      "y": -280,
+      "text": "Gutorrent · nova interface",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "responsivo": {
+      "x": 960,
+      "y": 1060,
+      "w": 360,
+      "text": "Responsividade\n\nA barra lateral recolhe para um rail de ícones em janelas estreitas; filtros e listas se reorganizam em uma coluna.\n\nAs telas mobile mostram o mesmo sistema em 390 px.",
+      "fill": "blue"
+    }
+  },
+  "designSystems": []
+}

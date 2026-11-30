@@ -62,6 +62,10 @@ public:
     ~TransferListWidget() override;
     TransferListModel *getSourceModel() const;
 
+    // Gutorrent design layer: uma única coluna, sem cabeçalho, com cada linha
+    // pintada inteira por TransferRowDelegate (src/gui/designshell.h).
+    void applyDesignLayer();
+
 public slots:
     void setSelectionCategory(const QString &category);
     void addSelectionTag(const Tag &tag);
@@ -128,6 +132,7 @@ private:
     void wheelEvent(QWheelEvent *event) override;
     void openPreviewSelectDialog(const BitTorrent::Torrent *torrent);
     bool previewTorrentFile(const BitTorrent::Torrent *torrent, int fileIndex, QWidget *errorParent);
+    void toggleRowPause(const QModelIndex &index);
     QModelIndex mapToSource(const QModelIndex &index) const;
     QModelIndexList mapToSource(const QModelIndexList &indexes) const;
     QModelIndex mapFromSource(const QModelIndex &index) const;
@@ -145,4 +150,5 @@ private:
 
     TransferListModel *m_listModel = nullptr;
     TransferListSortModel *m_sortFilterModel = nullptr;
+    bool m_designMode = false;
 };

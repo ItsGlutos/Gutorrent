@@ -36,14 +36,23 @@
 #include <chrono>
 
 #include <QAction>
+#include <QAbstractItemModel>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QTreeView>
+#include <QVBoxLayout>
 #include <QActionGroup>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileSystemWatcher>
+#include <QGuiApplication>
+#include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -55,6 +64,8 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStorageInfo>
+#include <QStyleHints>
 #include <QString>
 #include <QStyle>
 #include <QTimer>
@@ -104,6 +115,9 @@
 #include "transferlistmodel.h"
 #include "transferlistwidget.h"
 #include "ui_mainwindow.h"
+#include "apptheme.h"
+#include "colorscheme.h"
+#include "designshell.h"
 #include "uithememanager.h"
 #include "utils.h"
 #include "utils/keysequence.h"
@@ -308,35 +322,281 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 
     m_ui->centralWidgetLayout->addWidget(m_tabs);
 
-    // ── Gutorrent design layer (src/gui/apptheme.h) ─────────────────────────
-    // Object names anchor the QSS rules for the tabs and the filter controls;
-    // the first toolbar action is promoted to the primary (accent) action.
-    // A custom UI theme keeps its own selectors and its own icon choices.
+    // ── Gutorrent design layer (src/gui/designshell.h) ──────────────────────
+    // A casca do protótipo substitui menubar, toolbar, barra de status, a
+    // sidebar de filtros e o cabeçalho nativo. As QActions continuam donas do
+    // estado (menus, atalhos, idiomas); um tema de UI customizado mantém a
+    // interface nativa intacta.
     if (!UIThemeManager::instance()->isUsingCustomTheme())
     {
+        m_designMode = true;
         m_tabs->setObjectName(u"mainTabs"_s);
+        m_tabs->tabBar()->hide();
+
+#ifndef Q_OS_MACOS
+        menuBar()->hide();
+#endif
+
+        m_ui->toolBar->hide();
+        QTimer::singleShot(0, m_ui->toolBar, &QWidget::hide);
+        statusBar()->hide();
+
+        // 1. Sidebar: marca, seções, ferramentas e armazenamento.
+        m_designSidebar = new DesignSidebar(this);
+        m_designSidebar->setFixedWidth(252);
+
+        // 2. Topo: título, contagem, busca, tema, CTA e menu.
+        m_designTopBar = new DesignTopBar(this);
+
         m_columnFilterEdit->setObjectName(u"columnFilterEdit"_s);
-        m_columnFilterComboBox->setObjectName(u"columnFilterCombo"_s);
+        m_columnFilterEdit->setPlaceholderText(tr("Buscar"));
+        m_columnFilterEdit->setFixedWidth(220);
+        m_designTopBar->setSearchWidget(m_columnFilterEdit);
+        m_columnFilterComboBox->hide();
+        m_columnFilterWidget->hide();
 
-        if (auto *openButton = qobject_cast<QToolButton *>(m_ui->toolBar->widgetForAction(m_ui->actionOpen)))
+        QToolButton *addButton = m_designTopBar->primaryButton();
+        addButton->setText(tr("Adicionar torrent"));
+        addButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        addButton->setIcon(QIcon(designGlyph(DesignGlyph::Plus, QColor(0xFFFFFF))));
+        connect(addButton, &QToolButton::clicked, m_ui->actionOpen, &QAction::trigger);
+        connect(m_ui->actionOpen, &QAction::changed, addButton, [this, addButton]
         {
-            openButton->setProperty("primary", true);
+            addButton->setEnabled(m_ui->actionOpen->isEnabled());
+        });
+        addButton->setEnabled(m_ui->actionOpen->isEnabled());
 
-            // The primary button is the accent blue in both modes, so it always
-            // needs the light icon variant (the light set is drawn for dark
-            // surfaces and would vanish on blue in light mode). A button with a
-            // default action re-syncs its icon from the action, hence the
-            // re-application on every action change.
-            const auto applyPrimaryIcon = [openButton]
-            {
-                openButton->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s, {}, ColorMode::Dark));
-            };
-            applyPrimaryIcon();
-            connect(m_ui->actionOpen, &QAction::changed, openButton, applyPrimaryIcon);
-
-            openButton->style()->unpolish(openButton);
-            openButton->style()->polish(openButton);
+#ifndef Q_OS_MACOS
+        // Os menus nativos passam para trás do botão "⋯" (a menubar fica oculta).
+        auto *appMenu = new QMenu(this);
+        for (QAction *menuAction : asConst(menuBar()->actions()))
+        {
+            if (menuAction->isSeparator())
+                continue;
+            if (QMenu *subMenu = menuAction->menu())
+                appMenu->addMenu(subMenu);
         }
+        m_designTopBar->menuButton()->setMenu(appMenu);
+#else
+        m_designTopBar->menuButton()->hide();
+#endif
+
+        // Alternador de tema: os três modos já existentes no aplicativo.
+        auto *themeMenu = new QMenu(this);
+        auto *themeGroup = new QActionGroup(themeMenu);
+        themeGroup->setExclusive(true);
+        const struct
+        {
+            ColorScheme scheme;
+            const char *label;
+        } schemes[] = {
+            {ColorScheme::Light, QT_TR_NOOP("Claro")},
+            {ColorScheme::Dark, QT_TR_NOOP("Escuro")},
+            {ColorScheme::System, QT_TR_NOOP("Sistema")}
+        };
+        for (const auto &entry : schemes)
+        {
+            QAction *themeAction = themeMenu->addAction(tr(entry.label));
+            themeAction->setCheckable(true);
+            themeAction->setChecked(UIThemeManager::instance()->colorScheme() == entry.scheme);
+            themeGroup->addAction(themeAction);
+            connect(themeAction, &QAction::triggered, this, [this, entry]
+            {
+                // Troca imediata: folha de estilo e paleta já são geradas a partir
+                // dos tokens, e os ícones da casca são os únicos desenhados à mão.
+                UIThemeManager::instance()->setColorScheme(entry.scheme);
+                const bool systemDark = (QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+                const bool dark = (entry.scheme == ColorScheme::Dark)
+                        || ((entry.scheme == ColorScheme::System) && systemDark);
+                AppTheme::apply(qApp, dark);
+                m_designTopBar->refreshTheme();
+                m_designSessionBar->refreshTheme();
+                m_transferListWidget->viewport()->update();
+                update();
+            });
+        }
+        m_designTopBar->themeButton()->setMenu(themeMenu);
+
+        // 3. Faixa viva: velocidades, ativos e "Pausar tudo".
+        m_designSessionBar = new DesignSessionBar(this);
+        connect(m_designSessionBar->pauseButton(), &QToolButton::clicked, this, [this]
+        {
+            const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();
+            const bool anyActive = std::any_of(torrents.cbegin(), torrents.cend()
+                    , [](const BitTorrent::Torrent *torrent) { return !torrent->isStopped(); });
+            if (anyActive)
+                m_transferListWidget->pauseSession();
+            else
+                m_transferListWidget->resumeSession();
+        });
+
+        // 4. Filtros segmentados e ordenação.
+        m_designFilterBar = new DesignFilterBar(this);
+        connect(m_designFilterBar, &DesignFilterBar::statusSelected, this, &MainWindow::applyDesignStatus);
+
+        auto *sortMenu = new QMenu(this);
+        const QList<QPair<QString, TransferListModel::Column>> sortColumns = {
+            {tr("Nome"), TransferListModel::TR_NAME},
+            {tr("Tamanho"), TransferListModel::TR_SIZE},
+            {tr("Progresso"), TransferListModel::TR_PROGRESS},
+            {tr("Estado"), TransferListModel::TR_STATUS},
+            {tr("Velocidade"), TransferListModel::TR_DLSPEED}
+        };
+        for (const auto &entry : sortColumns)
+        {
+            QAction *sortAction = sortMenu->addAction(entry.first);
+            connect(sortAction, &QAction::triggered, this, [this, entry]
+            {
+                m_transferListWidget->sortByColumn(entry.second, Qt::AscendingOrder);
+                m_designFilterBar->sortButton()->setText(entry.first);
+            });
+        }
+        sortMenu->addSeparator();
+        QAction *reverseAction = sortMenu->addAction(tr("Inverter ordem"));
+        connect(reverseAction, &QAction::triggered, this, [this]
+        {
+            QHeaderView *header = m_transferListWidget->header();
+            header->setSortIndicator(header->sortIndicatorSection()
+                    , (header->sortIndicatorOrder() == Qt::AscendingOrder) ? Qt::DescendingOrder : Qt::AscendingOrder);
+            m_transferListWidget->sortByColumn(header->sortIndicatorSection(), header->sortIndicatorOrder());
+        });
+        m_designFilterBar->sortButton()->setMenu(sortMenu);
+
+        // 5. Sidebar: estado, categoria, tag e ferramentas.
+        connect(m_designSidebar, &DesignSidebar::statusSelected, this, &MainWindow::applyDesignStatus);
+        connect(m_designSidebar, &DesignSidebar::categorySelected, this, [this](const QString &category)
+        {
+            m_transferListWidget->applyCategoryFilter(category);
+            m_tabs->setCurrentIndex(0);
+        });
+        connect(m_designSidebar, &DesignSidebar::tagSelected, this, [this](const QString &tag)
+        {
+            m_transferListWidget->applyTagFilter(Tag(tag));
+            m_tabs->setCurrentIndex(0);
+        });
+        connect(m_designSidebar, &DesignSidebar::toolSelected, this, &MainWindow::showDesignTool);
+
+        // 6. A lista vira uma única coluna pintada pelo delegate do protótipo,
+        //    dentro do cartão, com o rodapé do protótipo logo abaixo.
+        m_transferListWidget->applyDesignLayer();
+
+        auto *listCard = new QWidget;
+        listCard->setObjectName(u"listCard"_s);
+        listCard->setAttribute(Qt::WA_StyledBackground, true);
+        auto *cardLayout = new QVBoxLayout(listCard);
+        cardLayout->setContentsMargins(0, 0, 0, 0);
+        cardLayout->setSpacing(0);
+
+        auto *footer = new QWidget;
+        footer->setObjectName(u"listFooter"_s);
+        footer->setAttribute(Qt::WA_StyledBackground, true);
+        footer->setFixedHeight(40);
+        auto *footerLayout = new QHBoxLayout(footer);
+        footerLayout->setContentsMargins(18, 0, 0, 0);
+        footerLayout->setSpacing(8);
+        m_designFooterLabel = new QLabel(footer);
+        m_designFooterLabel->setObjectName(u"listFooterLabel"_s);
+        footerLayout->addWidget(m_designFooterLabel);
+        footerLayout->addStretch(1);
+        auto *folderButton = new QToolButton(footer);
+        folderButton->setObjectName(u"designLinkButton"_s);
+        folderButton->setText(tr("Abrir pasta de downloads"));
+        folderButton->setCursor(Qt::PointingHandCursor);
+        footerLayout->addWidget(folderButton);
+        connect(folderButton, &QToolButton::clicked, m_ui->actionOpenDestinationFolder, &QAction::trigger);
+        connect(m_ui->actionOpenDestinationFolder, &QAction::changed, folderButton, [this, folderButton]
+        {
+            folderButton->setEnabled(m_ui->actionOpenDestinationFolder->isEnabled());
+        });
+
+        auto *listArea = new QWidget;
+        auto *listAreaLayout = new QVBoxLayout(listArea);
+        listAreaLayout->setContentsMargins(36, 2, 36, 12);
+        listAreaLayout->setSpacing(10);
+        listAreaLayout->addWidget(listCard, 1);
+        listAreaLayout->addWidget(footer);
+
+        hSplitter->replaceWidget(0, listArea);
+        hSplitter->setSizes({1000, 48});
+        cardLayout->addWidget(m_transferListWidget);
+
+        // Estado vazio do protótipo: o cartão nunca aparece como um retângulo
+        // branco sem explicação.
+        auto *emptyState = new QWidget(listCard);
+        auto *emptyLayout = new QVBoxLayout(emptyState);
+        emptyLayout->setContentsMargins(24, 24, 24, 24);
+        emptyLayout->setSpacing(10);
+        emptyLayout->addStretch(1);
+        auto *emptyIcon = new QLabel(emptyState);
+        emptyIcon->setAlignment(Qt::AlignCenter);
+        emptyIcon->setPixmap(designGlyph(DesignGlyph::Folder, AppTheme::tokens(AppTheme::isDark()).ink5, 40));
+        auto *emptyTitle = new QLabel(tr("Nenhuma transferência"), emptyState);
+        emptyTitle->setObjectName(u"emptyTitle"_s);
+        emptyTitle->setAlignment(Qt::AlignCenter);
+        auto *emptyText = new QLabel(tr("Arraste um arquivo .torrent ou adicione um link para começar."), emptyState);
+        emptyText->setObjectName(u"emptyText"_s);
+        emptyText->setAlignment(Qt::AlignCenter);
+        auto *emptyButton = new QToolButton(emptyState);
+        emptyButton->setObjectName(u"designPrimary"_s);
+        emptyButton->setCursor(Qt::PointingHandCursor);
+        emptyButton->setText(tr("Adicionar torrent"));
+        emptyButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        emptyButton->setIcon(QIcon(designGlyph(DesignGlyph::Plus, QColor(0xFFFFFF))));
+        connect(emptyButton, &QToolButton::clicked, m_ui->actionOpen, &QAction::trigger);
+        emptyLayout->addWidget(emptyIcon, 0, Qt::AlignHCenter);
+        emptyLayout->addWidget(emptyTitle);
+        emptyLayout->addWidget(emptyText);
+        emptyLayout->addSpacing(6);
+        emptyLayout->addWidget(emptyButton, 0, Qt::AlignHCenter);
+        emptyLayout->addStretch(1);
+        cardLayout->addWidget(emptyState, 1);
+
+        const auto refreshEmptyState = [this, emptyState]
+        {
+            const bool isEmpty = (m_transferListWidget->model()->rowCount() == 0);
+            emptyState->setVisible(isEmpty);
+            m_transferListWidget->setVisible(!isEmpty);
+        };
+        connect(m_transferListWidget->model(), &QAbstractItemModel::rowsInserted, emptyState, refreshEmptyState);
+        connect(m_transferListWidget->model(), &QAbstractItemModel::rowsRemoved, emptyState, refreshEmptyState);
+        connect(m_transferListWidget->model(), &QAbstractItemModel::modelReset, emptyState, refreshEmptyState);
+        connect(m_transferListWidget->model(), &QAbstractItemModel::layoutChanged, emptyState, refreshEmptyState);
+        refreshEmptyState();
+
+        // 7. A janela: sidebar à esquerda e a coluna principal ao lado.
+        auto *mainColumn = new QWidget;
+        auto *mainLayout = new QVBoxLayout(mainColumn);
+        mainLayout->setContentsMargins(0, 0, 0, 0);
+        mainLayout->setSpacing(0);
+        mainLayout->addWidget(m_designTopBar);
+        mainLayout->addWidget(m_designSessionBar);
+        mainLayout->addWidget(m_designFilterBar);
+        mainLayout->addWidget(m_tabs, 1);
+
+        auto *contentRow = new QWidget;
+        auto *contentLayout = new QHBoxLayout(contentRow);
+        contentLayout->setContentsMargins(0, 0, 0, 0);
+        contentLayout->setSpacing(0);
+        contentLayout->addWidget(m_designSidebar);
+        contentLayout->addWidget(mainColumn, 1);
+
+        m_ui->centralWidgetLayout->removeWidget(m_tabs);
+        m_ui->centralWidgetLayout->addWidget(contentRow, 1);
+
+        connect(m_tabs, &QTabWidget::currentChanged, this, [this](const int index)
+        {
+            if (m_designTopBar && (index >= 0))
+                m_designTopBar->setTitle(m_tabs->tabText(index));
+        });
+
+        connect(BitTorrent::Session::instance(), &BitTorrent::Session::statsUpdated
+                , this, &MainWindow::updateDesignSession);
+        m_designTimer = new QTimer(this);
+        m_designTimer->setInterval(2000);
+        connect(m_designTimer, &QTimer::timeout, this, &MainWindow::updateDesignSession);
+        m_designTimer->start();
+
+        updateDesignSession();
     }
 
     m_queueSeparator = m_ui->toolBar->insertSeparator(m_ui->actionTopQueuePos);
@@ -1419,6 +1679,14 @@ void MainWindow::optionsSaved()
 
 void MainWindow::showStatusBar(bool show)
 {
+    // Gutorrent design layer: a faixa viva de sessão substitui a barra nativa.
+    if (m_designMode)
+    {
+        if (m_statusBar)
+            m_statusBar->hide();
+        return;
+    }
+
     if (!show)
     {
         // Remove status bar
@@ -1436,6 +1704,15 @@ void MainWindow::showStatusBar(bool show)
 
 void MainWindow::showFiltersSidebar(const bool show)
 {
+    // Gutorrent design layer: a sidebar do protótipo é a única, e já nasce
+    // montada com as seções de estado, categorias e tags.
+    if (m_designMode)
+    {
+        if (m_designSidebar)
+            m_designSidebar->setVisible(show);
+        return;
+    }
+
     if (show && !m_transferListFiltersWidget)
     {
         m_transferListFiltersWidget = new TransferListFiltersWidget(m_splitter, m_transferListWidget, isDownloadTrackerFavicon());
@@ -1461,7 +1738,14 @@ void MainWindow::loadPreferences()
     const Preferences *pref = Preferences::instance();
 
     // General
-    if (pref->isToolbarDisplayed())
+    if (m_designMode)
+    {
+        // A casca do protótipo não tem barra de ferramentas nem barra de status:
+        // o topo e a faixa viva fazem esse papel.
+        m_ui->toolBar->setVisible(false);
+        statusBar()->hide();
+    }
+    else if (pref->isToolbarDisplayed())
     {
         m_ui->toolBar->setVisible(true);
     }
@@ -1474,7 +1758,7 @@ void MainWindow::loadPreferences()
 
     showStatusBar(pref->isStatusbarDisplayed());
 
-    m_transferListWidget->setAlternatingRowColors(pref->useAlternatingRowColors());
+    m_transferListWidget->setAlternatingRowColors(m_designMode ? false : pref->useAlternatingRowColors());
     m_propertiesWidget->getFilesList()->setAlternatingRowColors(pref->useAlternatingRowColors());
     m_propertiesWidget->getTrackerList()->setAlternatingRowColors(pref->useAlternatingRowColors());
     m_propertiesWidget->getPeerList()->setAlternatingRowColors(pref->useAlternatingRowColors());
@@ -2170,3 +2454,118 @@ void MainWindow::managePlugins()
     pluginsDialog->open();
 }
 #endif
+
+// ── Gutorrent design layer ───────────────────────────────────────────────────
+
+void MainWindow::applyDesignStatus(const int status)
+{
+    if (!m_designMode)
+        return;
+
+    m_transferListWidget->applyStatusFilter(status);
+    m_designFilterBar->setActiveStatus(status);
+    m_designSidebar->setActiveStatus(status);
+    m_tabs->setCurrentIndex(0);
+    updateDesignSession();
+}
+
+void MainWindow::showDesignTool(const int index)
+{
+    switch (index)
+    {
+    case 0:
+        displaySearchTab(true);
+        if (m_searchWidget)
+            m_tabs->setCurrentWidget(m_searchWidget);
+        break;
+    case 1:
+        displayRSSTab(true);
+        if (m_rssWidget)
+            m_tabs->setCurrentWidget(m_rssWidget);
+        break;
+    default:
+        on_actionOptions_triggered();
+        break;
+    }
+}
+
+void MainWindow::updateDesignSession()
+{
+    if (!m_designMode || !m_designSessionBar)
+        return;
+
+    const auto *session = BitTorrent::Session::instance();
+    const BitTorrent::SessionStatus status = session->status();
+    m_designSessionBar->setRates(status.payloadDownloadRate, status.payloadUploadRate);
+
+    const QList<BitTorrent::Torrent *> torrents = session->torrents();
+
+    const auto countMatching = [&torrents](const TorrentFilter::Status filterStatus)
+    {
+        const TorrentFilter filter {filterStatus};
+        return static_cast<int>(std::count_if(torrents.cbegin(), torrents.cend()
+                , [&filter](const BitTorrent::Torrent *torrent) { return filter.match(torrent); }));
+    };
+
+    m_designSessionBar->setActiveCount(countMatching(TorrentFilter::Active));
+    m_designSidebar->setStatusCount(TorrentFilter::All, static_cast<int>(torrents.size()));
+    m_designSidebar->setStatusCount(TorrentFilter::Downloading, countMatching(TorrentFilter::Downloading));
+    m_designSidebar->setStatusCount(TorrentFilter::Seeding, countMatching(TorrentFilter::Seeding));
+    m_designSidebar->setStatusCount(TorrentFilter::Completed, countMatching(TorrentFilter::Completed));
+    m_designSidebar->setStatusCount(TorrentFilter::Stopped, countMatching(TorrentFilter::Stopped));
+    m_designSidebar->setStatusCount(TorrentFilter::Errored, countMatching(TorrentFilter::Errored));
+
+    QHash<QString, int> categoryCounts;
+    QHash<QString, int> tagCounts;
+    for (const BitTorrent::Torrent *torrent : torrents)
+    {
+        const QString category = torrent->category();
+        if (!category.isEmpty())
+            ++categoryCounts[category];
+
+        for (const Tag &tag : torrent->tags())
+            ++tagCounts[tag.toString()];
+    }
+
+    const auto toPairs = [](const QHash<QString, int> &counts)
+    {
+        QList<QPair<QString, int>> pairs;
+        pairs.reserve(counts.size());
+        for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+            pairs.append(qMakePair(it.key(), it.value()));
+        std::sort(pairs.begin(), pairs.end(), [](const auto &lhs, const auto &rhs)
+        {
+            return lhs.first < rhs.first;
+        });
+        return pairs;
+    };
+
+    m_designSidebar->setCategories(toPairs(categoryCounts));
+    m_designSidebar->setTags(toPairs(tagCounts));
+
+    // O caminho de destino pode ainda não existir (primeiro uso): sobe até o
+    // ancestral mais próximo para medir o volume certo em vez de "desconhecido".
+    QDir storagePath(session->savePath().toString());
+    while (!storagePath.exists() && !storagePath.isRoot())
+    {
+        if (!storagePath.cdUp())
+            break;
+    }
+
+    const QStorageInfo storage(storagePath.absolutePath());
+    if (storage.isValid() && storage.isReady())
+        m_designSidebar->setStorage(storage.bytesAvailable(), storage.bytesTotal());
+    else
+        m_designSidebar->setStorage(session->freeDiskSpace(), -1);
+
+    const int downloading = countMatching(TorrentFilter::Downloading);
+    m_designTopBar->setSubtitle(tr("%1 transferências · %2 baixando")
+            .arg(torrents.size()).arg(downloading));
+
+    if (m_designFooterLabel)
+    {
+        m_designFooterLabel->setText(tr("%1 de %2 transferências")
+                .arg(m_transferListWidget->model()->rowCount())
+                .arg(m_transferListWidget->getSourceModel()->rowCount()));
+    }
+}

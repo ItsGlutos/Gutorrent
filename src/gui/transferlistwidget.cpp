@@ -56,6 +56,7 @@
 #include "base/utils/fs.h"
 #include "base/utils/misc.h"
 #include "base/utils/string.h"
+#include "designshell.h"
 #include "autoexpandabledialog.h"
 #include "deletionconfirmationdialog.h"
 #include "interfaces/iguiapplication.h"
@@ -591,9 +592,53 @@ void TransferListWidget::copySelectedComments() const
 
 void TransferListWidget::hideQueuePosColumn(bool hide)
 {
+    // Gutorrent design layer: a lista tem uma única coluna; ligar a coluna de
+    // fila quebraria a linha pintada pelo delegate.
+    if (m_designMode)
+        return;
+
     setColumnHidden(TransferListModel::TR_QUEUE_POSITION, hide);
     if (!hide && (columnWidth(TransferListModel::TR_QUEUE_POSITION) == 0))
         resizeColumnToContents(TransferListModel::TR_QUEUE_POSITION);
+}
+
+void TransferListWidget::applyDesignLayer()
+{
+    m_designMode = true;
+
+    // Uma única coluna, sem cabeçalho: a linha inteira é pintada pelo delegate
+    // do protótipo (ícone, nome, meta, progresso, velocidades, estado e ação).
+    header()->hide();
+    for (int column = 0; column < TransferListModel::NB_COLUMNS; ++column)
+        setColumnHidden(column, (column != TransferListModel::TR_NAME));
+    header()->setSectionResizeMode(TransferListModel::TR_NAME, QHeaderView::Stretch);
+
+    auto *rowDelegate = new TransferRowDelegate(this);
+    connect(rowDelegate, &TransferRowDelegate::actionClicked, this, &TransferListWidget::toggleRowPause);
+    setItemDelegate(rowDelegate);
+
+    setAlternatingRowColors(false);
+    setSelectionBehavior(QAbstractItemView::SelectRows);
+    setFrameShape(QFrame::NoFrame);
+    setMouseTracking(true);
+    viewport()->setMouseTracking(true);
+    viewport()->setAutoFillBackground(false);
+    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setSortingEnabled(true);
+}
+
+void TransferListWidget::toggleRowPause(const QModelIndex &index)
+{
+    const QModelIndex sourceIndex = m_sortFilterModel->mapToSource(index);
+    BitTorrent::Torrent *const torrent = m_listModel->torrentHandle(sourceIndex);
+    if (!torrent)
+        return;
+
+    if (torrent->isStopped())
+        torrent->start();
+    else
+        torrent->stop();
 }
 
 void TransferListWidget::openSelectedTorrentsFolder()
@@ -1414,6 +1459,11 @@ void TransferListWidget::applyStatusFilter(const int filterIndex)
 
 void TransferListWidget::saveSettings()
 {
+    // No modo do protótipo as colunas são fixas (uma só, sem cabeçalho), então
+    // o estado do cabeçalho não deve ser persistido por cima do tema nativo.
+    if (m_designMode)
+        return;
+
     Preferences::instance()->setTransHeaderState(header()->saveState());
 }
 

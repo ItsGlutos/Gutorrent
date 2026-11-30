@@ -46,6 +46,7 @@ add_library(qbt_gui STATIC
     addtorrentparamswidget.h
     advancedsettings.h
     apptheme.h
+    designshell.h
     autoexpandabledialog.h
     banlistoptionsdialog.h
     color.h
@@ -158,6 +159,7 @@ add_library(qbt_gui STATIC
     addtorrentparamswidget.cpp
     advancedsettings.cpp
     apptheme.cpp
+    designshell.cpp
     autoexpandabledialog.cpp
     banlistoptionsdialog.cpp
     cookiesdialog.cpp
@@ -271,6 +273,7 @@ target_link_libraries(qbt_gui
     PUBLIC
         Qt::Gui
         Qt::Widgets
+        Qt6::Svg
 )
 
 if (DBUS)

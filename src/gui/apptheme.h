@@ -38,9 +38,10 @@ class QApplication;
 // ─────────────────────────────────────────────────────────────────────────────
 // AppTheme — camada de design da interface gráfica.
 //
-// PROTÓTIPO (fonte da verdade visual, modo escuro):
-//   designs/qbittorrent-tema-escuro/project/Main.dc.html
-//   (canvas aprovado; tokens em :root naquele arquivo)
+// PROTÓTIPO (fonte da verdade visual):
+//   designs/gutorrent-nova-ui/project/Main.dc.html      (claro)
+//   designs/gutorrent-nova-ui/project/Desktop-Escuro.dc.html (escuro)
+//   (canvas aprovado; tokens em :root naqueles arquivos)
 //
 // Cada campo de `Tokens` corresponde 1:1 a uma variável CSS do protótipo:
 //   bg        -> --bg          chrome   -> --chrome     bar      -> --bar
@@ -145,6 +146,7 @@ namespace AppTheme
         // Acentos
         QColor accent;
         QColor accentText;
+        QColor accentSoft;
         QColor onAccent;
         QColor ctaBg;
         QColor ctaText;
