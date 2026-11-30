@@ -3,11 +3,16 @@
 ; application, then compile this script with:
 ;   "C:\Program Files\Inno Setup 7\ISCC.exe" dist\windows\gutorrent.iss
 ;
-; The icon is the existing qBittorrent icon shipped in the source tree
-; (src\icons\qbittorrent.ico), also embedded in the built executable.
+; The icon is the official Gutorrent icon shipped in the source tree
+; (src\icons\gutorrent.ico), also embedded in the built executable.
 
 #define AppName "Gutorrent"
-#define AppVersion "5.4.0-alpha1"
+#ifndef AppVersion
+  #define AppVersion "5.4.0-alpha1"
+#endif
+#ifndef AppVersion4
+  #define AppVersion4 "5.4.0.0"
+#endif
 #define AppExeName "qbittorrent.exe"
 #define AppPublisher "Gutorrent"
 #define AppURL "https://github.com/ItsGlutos/Gutorrent"
@@ -30,6 +35,9 @@ AppUpdatesURL={#AppURL}
 DefaultDirName={autopf}\Gutorrent
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+; Upgrades keep the previous folder and the user's task choices.
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
 ; Per-user install: no UAC prompt, no administrator rights required.
 ; {autopf} resolves to %LOCALAPPDATA%\Programs for this mode.
 PrivilegesRequired=lowest
@@ -37,7 +45,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist\installer
 OutputBaseFilename=Gutorrent-{#AppVersion}-x64-setup
-SetupIconFile=..\..\src\icons\qbittorrent.ico
+SetupIconFile=..\..\src\icons\gutorrent.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName} {#AppVersion}
 LicenseFile=license.txt
@@ -46,8 +54,8 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion=5.4.0.0
-VersionInfoProductVersion=5.4.0.0
+VersionInfoVersion={#AppVersion4}
+VersionInfoProductVersion={#AppVersion4}
 VersionInfoProductTextVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
 VersionInfoCompany={#AppPublisher}
@@ -59,8 +67,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startupicon"; Description: "Iniciar o {#AppName} com o Windows"; GroupDescription: "Opções:"; Flags: unchecked
-Name: "assoc"; Description: "Associar arquivos .torrent e links magnet ao {#AppName}"; GroupDescription: "Opções:"
+Name: "startupicon"; Description: "Iniciar o {#AppName} com o Windows"; GroupDescription: "OpÃ§Ãµes:"; Flags: unchecked
+Name: "assoc"; Description: "Associar arquivos .torrent e links magnet ao {#AppName}"; GroupDescription: "OpÃ§Ãµes:"
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -74,12 +82,12 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "
 ; --- File / URL associations (current user) ---
 Root: HKA; Subkey: "Software\Classes\.torrent"; ValueType: string; ValueName: ""; ValueData: "Gutorrent.File.Torrent"; Flags: uninsdeletevalue; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Gutorrent.File.Torrent"; ValueType: string; ValueName: ""; ValueData: "Torrent File"; Flags: uninsdeletekey; Tasks: assoc
-Root: HKA; Subkey: "Software\Classes\Gutorrent.File.Torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},1"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Gutorrent.File.Torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Gutorrent.File.Torrent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Gutorrent.File.Torrent\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: ""; ValueData: "URL:Magnet URI"; Flags: uninsdeletekey; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: assoc
-Root: HKA; Subkey: "Software\Classes\magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},1"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: assoc
 ; --- Default Apps registration ---
 Root: HKA; Subkey: "Software\{#AppName}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: assoc
@@ -88,7 +96,7 @@ Root: HKA; Subkey: "Software\{#AppName}\Capabilities\FileAssociations"; ValueTyp
 Root: HKA; Subkey: "Software\{#AppName}\Capabilities\URLAssociations"; ValueType: string; ValueName: "magnet"; ValueData: "Gutorrent.Url.Magnet"; Tasks: assoc
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#AppName}"; ValueData: "Software\{#AppName}\Capabilities"; Flags: uninsdeletevalue; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Gutorrent.Url.Magnet"; ValueType: string; ValueName: ""; ValueData: "Magnet URI"; Flags: uninsdeletekey; Tasks: assoc
-Root: HKA; Subkey: "Software\Classes\Gutorrent.Url.Magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},1"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Gutorrent.Url.Magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Gutorrent.Url.Magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: assoc
 ; --- Install location ---
 Root: HKA; Subkey: "Software\{#AppName}"; ValueType: string; ValueName: "InstallLocation"; ValueData: "{app}"; Flags: uninsdeletekey
@@ -96,4 +104,4 @@ Root: HKA; Subkey: "Software\{#AppName}"; ValueType: string; ValueName: "Install
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExeName}"""; Flags: uninsdeletevalue; Tasks: startupicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall

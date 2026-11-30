@@ -31,6 +31,7 @@
 
 #include <QMainWindow>
 #include <QPointer>
+#include <QProgressDialog>
 
 #include "base/bittorrent/torrent.h"
 #include "base/logger.h"
@@ -46,6 +47,8 @@ class QString;
 class QTabWidget;
 class QTimer;
 class QLabel;
+class QProgressDialog;
+class Path;
 
 class AboutDialog;
 class DownloadFromURLDialog;
@@ -80,6 +83,7 @@ namespace MacUtils
 namespace Net
 {
     struct DownloadResult;
+    class DownloadHandler;
 }
 
 namespace Ui
@@ -284,8 +288,15 @@ private:
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     void checkProgramUpdate(bool invokedByUser);
     void handleUpdateCheckFinished(ProgramUpdater *updater, bool invokedByUser);
+    void startUpdateDownload(const QString &url, const QString &fileName);
+    void onUpdateDownloadFinished(const Net::DownloadResult &result);
+    void installUpdate(const Path &installerPath);
 
     QTimer *m_programUpdateTimer = nullptr;
+    QPointer<QProgressDialog> m_updateProgressDialog;
+    Net::DownloadHandler *m_updateDownloadHandler = nullptr;
+    bool m_updateDownloadCanceled = false;
+    SettingValue<QString> m_storeSkippedUpdateVersion;
 #endif
 #ifdef Q_OS_MACOS
     std::unique_ptr<MacUtils::Badger> m_badger;

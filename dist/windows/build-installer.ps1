@@ -32,6 +32,23 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $stage = Join-Path $BuildDir 'stage'
 $ucrtBin = Join-Path $MsysRoot 'ucrt64\bin'
 
+# Keep the installer version in sync with the application version header.
+$versionHeader = Get-Content (Join-Path $repo 'src\base\version.h') -Raw
+$versionPart = {
+    param([string]$name)
+    [int]([regex]::Match($versionHeader, "#define\s+$name\s+(\d+)").Groups[1].Value)
+}
+$appMajor = & $versionPart 'QBT_VERSION_MAJOR'
+$appMinor = & $versionPart 'QBT_VERSION_MINOR'
+$appBugfix = & $versionPart 'QBT_VERSION_BUGFIX'
+$appBuild = & $versionPart 'QBT_VERSION_BUILD'
+$appStatus = [regex]::Match($versionHeader, '#define\s+QBT_VERSION_STATUS\s+"([^"]*)"').Groups[1].Value
+
+$appVersion = "$appMajor.$appMinor.$appBugfix"
+if ($appBuild -ne 0) { $appVersion += ".$appBuild" }
+if ($appStatus) { $appVersion += "-$appStatus" }
+$appVersion4 = "$appMajor.$appMinor.$appBugfix.$appBuild"
+
 if (-not (Test-Path $ucrtBin)) { throw "MSYS2 UCRT64 toolchain not found at $ucrtBin" }
 $env:Path = "$ucrtBin;$MsysRoot\usr\bin;$env:Path"
 
@@ -73,8 +90,10 @@ if (-not $SkipDeploy) {
 }
 
 if (-not (Test-Path $InnoSetup)) { throw "Inno Setup compiler not found: $InnoSetup" }
+Write-Host "==> Compile installer (Gutorrent $appVersion)" -ForegroundColor Cyan
 Invoke-Step 'Compile installer (Inno Setup)' {
-    & $InnoSetup "/DStageDir=$stage" (Join-Path $PSScriptRoot 'gutorrent.iss')
+    & $InnoSetup "/DStageDir=$stage" "/DAppVersion=$appVersion" "/DAppVersion4=$appVersion4" `
+        (Join-Path $PSScriptRoot 'gutorrent.iss')
 }
 
 $installer = Get-ChildItem (Join-Path $repo 'dist\installer') -Filter '*setup.exe' |

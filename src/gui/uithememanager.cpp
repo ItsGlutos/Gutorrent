@@ -252,7 +252,12 @@ QIcon UIThemeManager::getSystrayIcon() const
     switch (trayIconStyle())
     {
     case TrayIconStyle::Normal:
+#ifdef Q_OS_WIN
+        // Gutorrent: use the official application icon in the notification area.
+        return QIcon(u":/icons/gutorrent.ico"_s);
+#else
         return getIcon(u"qbittorrent-tray"_s, {}, colorMode);
+#endif
 
     case TrayIconStyle::Monochrome:
         return getIcon(u"qbittorrent-tray-mono"_s, fallback, colorMode);

@@ -45,10 +45,12 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QHeaderView>
@@ -60,9 +62,11 @@
 #include <QMimeData>
 #include <QOverload>
 #include <QProcess>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStorageInfo>
 #include <QStyleHints>
@@ -165,6 +169,9 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     , m_storeExecutionLogEnabled {EXECUTIONLOG_SETTINGS_KEY(u"Enabled"_s)}
     , m_storeDownloadTrackerFavicon {SETTINGS_KEY(u"DownloadTrackerFavicon"_s)}
     , m_storeExecutionLogTypes {EXECUTIONLOG_SETTINGS_KEY(u"Types"_s), Log::MsgType::ALL}
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    , m_storeSkippedUpdateVersion {u"Gutorrent/Update/SkippedVersion"_s}
+#endif
 #ifdef Q_OS_MACOS
     , m_badger {std::make_unique<MacUtils::Badger>()}
     , m_statusItem {std::make_unique<MacUtils::StatusItem>()}
@@ -179,7 +186,8 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     m_statusItem->setVisible(pref->isMacOSMenuBarIconEnabled());
 #else
     // Setting icons
-    setWindowIcon(UIThemeManager::instance()->getIcon(u"qbittorrent"_s));
+    // Gutorrent: the official application icon is the ICO shipped in resources.
+    setWindowIcon(QIcon(u":/icons/gutorrent.ico"_s));
 #endif // Q_OS_MACOS
 
     setTitleSuffix(titleSuffix);
@@ -638,6 +646,8 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     connect(m_ui->actionUseAlternativeSpeedLimits, &QAction::triggered, this, &MainWindow::toggleAlternativeSpeeds);
 
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    m_ui->actionCheckForUpdates->setText(tr("Verificar atualizações"));
+    m_ui->actionCheckForUpdates->setToolTip(tr("Verificar se há uma nova versão do Gutorrent"));
     connect(m_ui->actionCheckForUpdates, &QAction::triggered, this, [this]() { checkProgramUpdate(true); });
 
     // trigger an early check on startup
@@ -2023,8 +2033,8 @@ void MainWindow::on_actionDownloadFromURL_triggered()
 void MainWindow::handleUpdateCheckFinished(ProgramUpdater *updater, const bool invokedByUser)
 {
     m_ui->actionCheckForUpdates->setEnabled(true);
-    m_ui->actionCheckForUpdates->setText(tr("&Check for Updates"));
-    m_ui->actionCheckForUpdates->setToolTip(tr("Check for program updates"));
+    m_ui->actionCheckForUpdates->setText(tr("Verificar atualizações"));
+    m_ui->actionCheckForUpdates->setToolTip(tr("Verificar se há uma nova versão do Gutorrent"));
 
     const auto cleanup = [this, updater]()
     {
@@ -2033,37 +2043,15 @@ void MainWindow::handleUpdateCheckFinished(ProgramUpdater *updater, const bool i
         updater->deleteLater();
     };
 
-    const ProgramUpdater::Version newVersion = updater->getNewVersion();
-    if (newVersion.isValid())
-    {
-        const QString msg {tr("A new version is available.") + u"<br/>"
-            + tr("Do you want to download %1?").arg(newVersion.toString()) + u"<br/><br/>"
-            + u"<a href=\"https://www.qbittorrent.org/news\">%1</a>"_s.arg(tr("Open changelog..."))};
-        auto *msgBox = new QMessageBox {QMessageBox::Question, tr("qBittorrent Update Available"), msg
-            , (QMessageBox::Yes | QMessageBox::No), this};
-        msgBox->setAttribute(Qt::WA_DeleteOnClose);
-        msgBox->setAttribute(Qt::WA_ShowWithoutActivating);
-        msgBox->setDefaultButton(QMessageBox::Yes);
-        msgBox->setWindowModality(Qt::NonModal);
-        connect(msgBox, &QMessageBox::buttonClicked, this, [msgBox, updater](QAbstractButton *button)
-        {
-            if (msgBox->buttonRole(button) == QMessageBox::YesRole)
-            {
-                updater->updateProgram();
-            }
-        });
-        connect(msgBox, &QDialog::finished, this, cleanup);
-        msgBox->show();
-    }
-    else
+    if (!updater->hasUpdate())
     {
         if (invokedByUser)
         {
-            auto *msgBox = new QMessageBox {QMessageBox::Information, u"qBittorrent"_s
-                , tr("No updates available.\nYou are already using the latest version.")
+            auto *msgBox = new QMessageBox {QMessageBox::Information, tr("Gutorrent")
+                , tr("Você já está usando a versão mais recente (v%1).").arg(QStringLiteral(QBT_VERSION_2))
                 , QMessageBox::Ok, this};
             msgBox->setAttribute(Qt::WA_DeleteOnClose);
-            msgBox->setWindowModality(Qt::NonModal);
+            msgBox->setWindowModality(Qt::WindowModal);
             connect(msgBox, &QDialog::finished, this, cleanup);
             msgBox->show();
         }
@@ -2071,7 +2059,172 @@ void MainWindow::handleUpdateCheckFinished(ProgramUpdater *updater, const bool i
         {
             cleanup();
         }
+        return;
     }
+
+    const QString newVersion = updater->newVersion();
+
+    // "Agora não" silences this exact release until the next one is published.
+    // A manual check always shows the dialog again.
+    if (!invokedByUser && (m_storeSkippedUpdateVersion == newVersion))
+    {
+        cleanup();
+        return;
+    }
+
+    const QString releaseUrl = updater->releaseUrl();
+    const QString installerUrl = updater->installerUrl();
+    const QString installerName = updater->installerName();
+    const bool canInstall = !installerUrl.isEmpty();
+
+    QString message;
+    if (canInstall)
+    {
+        message = tr("Uma nova versão do Gutorrent está disponível: <b>v%1</b>.<br/>"
+                     "Você está usando a v%2.<br/><br/>Deseja atualizar agora?")
+                  .arg(newVersion, QStringLiteral(QBT_VERSION_2));
+    }
+    else
+    {
+        message = tr("Uma nova versão do Gutorrent está disponível: <b>v%1</b>.<br/>"
+                     "Esta versão ainda não tem instalador automático.<br/><br/>"
+                     "Deseja abrir a página da versão?")
+                  .arg(newVersion);
+    }
+
+    auto *msgBox = new QMessageBox {QMessageBox::Question, tr("Atualização do Gutorrent"), message
+        , QMessageBox::NoButton, this};
+    msgBox->setAttribute(Qt::WA_DeleteOnClose);
+    msgBox->setWindowModality(Qt::WindowModal);
+    QPushButton *updateButton = msgBox->addButton(canInstall ? tr("Atualizar agora") : tr("Abrir no GitHub")
+        , QMessageBox::AcceptRole);
+    msgBox->addButton(tr("Agora não"), QMessageBox::RejectRole);
+    QPushButton *pageButton = nullptr;
+    if (canInstall && !releaseUrl.isEmpty())
+        pageButton = msgBox->addButton(tr("Ver no GitHub"), QMessageBox::ActionRole);
+    msgBox->setDefaultButton(updateButton);
+
+    connect(msgBox, &QDialog::finished, this
+        , [this, msgBox, updater, cleanup, updateButton, pageButton, canInstall
+            , installerUrl, installerName, releaseUrl, newVersion](int)
+    {
+        const QAbstractButton *clickedButton = msgBox->clickedButton();
+
+        if (clickedButton == updateButton)
+        {
+            if (canInstall)
+            {
+                // The updater object is not needed by the download anymore.
+                cleanup();
+                startUpdateDownload(installerUrl, installerName);
+                return;
+            }
+
+            if (!releaseUrl.isEmpty())
+                QDesktopServices::openUrl(QUrl(releaseUrl));
+        }
+        else if ((clickedButton == pageButton) && !releaseUrl.isEmpty())
+        {
+            QDesktopServices::openUrl(QUrl(releaseUrl));
+        }
+        else
+        {
+            m_storeSkippedUpdateVersion = newVersion;
+        }
+
+        cleanup();
+    });
+
+    msgBox->show();
+    msgBox->raise();
+    msgBox->activateWindow();
+}
+
+void MainWindow::startUpdateDownload(const QString &url, const QString &fileName)
+{
+    QString safeFileName = QFileInfo(fileName).fileName();
+    if (safeFileName.isEmpty())
+        safeFileName = u"Gutorrent-update-setup.exe"_s;
+
+    const Path destination = Path(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+        / Path(safeFileName);
+
+    auto *progressDialog = new QProgressDialog(tr("Baixando atualização do Gutorrent...")
+        , tr("Cancelar"), 0, 0, this);
+    progressDialog->setWindowTitle(tr("Atualização do Gutorrent"));
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setMinimumDuration(0);
+    progressDialog->setAutoClose(false);
+    progressDialog->setAutoReset(false);
+    m_updateProgressDialog = progressDialog;
+    m_updateDownloadCanceled = false;
+
+    m_updateDownloadHandler = Net::DownloadManager::instance()->download(
+            Net::DownloadRequest(url).saveToFile(true).destFileName(destination)
+            , Preferences::instance()->useProxyForGeneralPurposes());
+    connect(m_updateDownloadHandler, &Net::DownloadHandler::finished
+            , this, &MainWindow::onUpdateDownloadFinished);
+
+    connect(progressDialog, &QProgressDialog::canceled, this, [this]()
+    {
+        m_updateDownloadCanceled = true;
+        if (m_updateDownloadHandler)
+            m_updateDownloadHandler->cancel();
+    });
+
+    progressDialog->show();
+}
+
+void MainWindow::onUpdateDownloadFinished(const Net::DownloadResult &result)
+{
+    m_updateDownloadHandler = nullptr;
+    const bool wasCanceled = m_updateDownloadCanceled;
+    m_updateDownloadCanceled = false;
+
+    if (m_updateProgressDialog)
+    {
+        m_updateProgressDialog->close();
+        m_updateProgressDialog->deleteLater();
+        m_updateProgressDialog = nullptr;
+    }
+
+    if (wasCanceled)
+        return;
+
+    if (result.status != Net::DownloadStatus::Success)
+    {
+        QMessageBox::warning(this, tr("Falha na atualização")
+            , tr("Não foi possível baixar a atualização.\n\n%1").arg(result.errorString));
+        return;
+    }
+
+    installUpdate(result.filePath);
+}
+
+void MainWindow::installUpdate(const Path &installerPath)
+{
+    const QString installer = installerPath.toString();
+    if (!QFileInfo::exists(installer))
+    {
+        QMessageBox::warning(this, tr("Falha na atualização")
+            , tr("O instalador baixado não foi encontrado:\n%1").arg(installer));
+        return;
+    }
+
+    // A silent per-user upgrade: the installer replaces the files, closes the
+    // running instance if needed and relaunches the application at the end.
+    const QStringList arguments {
+        u"/VERYSILENT"_s, u"/SUPPRESSMSGBOXES"_s, u"/NORESTART"_s, u"/CLOSEAPPLICATIONS"_s
+    };
+    if (!QProcess::startDetached(installer, arguments))
+    {
+        QMessageBox::warning(this, tr("Falha na atualização")
+            , tr("Não foi possível iniciar o instalador:\n%1").arg(installer));
+        return;
+    }
+
+    // Leave the event loop so the installer can replace the running binary.
+    QTimer::singleShot(700, qApp, &QCoreApplication::quit);
 }
 #endif
 
@@ -2256,8 +2409,8 @@ void MainWindow::checkProgramUpdate(const bool invokedByUser)
         m_programUpdateTimer->stop();
 
     m_ui->actionCheckForUpdates->setEnabled(false);
-    m_ui->actionCheckForUpdates->setText(tr("Checking for Updates..."));
-    m_ui->actionCheckForUpdates->setToolTip(tr("Already checking for program updates in the background"));
+    m_ui->actionCheckForUpdates->setText(tr("Verificando atualizações..."));
+    m_ui->actionCheckForUpdates->setToolTip(tr("Já verificando atualizações em segundo plano"));
 
     auto *updater = new ProgramUpdater(this);
     connect(updater, &ProgramUpdater::updateCheckFinished

@@ -1,7 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2021  Mike Tzou (Chocobo1)
- * Copyright (C) 2010  Christophe Dumez <chris@qbittorrent.org>
+ * Copyright (C) 2026  The Gutorrent authors
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -30,46 +29,41 @@
 #pragma once
 
 #include <QObject>
-#include <QUrl>
-
-#include "base/utils/version.h"
+#include <QString>
 
 namespace Net
 {
     struct DownloadResult;
 }
 
+// Checks the GitHub Releases feed of the Gutorrent fork and exposes the newest
+// published version and its installer asset. The UI (MainWindow) owns the
+// pop-up, the download and the hand-off to the downloaded installer.
 class ProgramUpdater final : public QObject
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(ProgramUpdater)
 
 public:
-    using Version = Utils::Version<4, 3>;
-
     using QObject::QObject;
 
     void checkForUpdates();
-    Version getNewVersion() const;
-    bool updateProgram() const;
+
+    bool hasUpdate() const;
+    QString newVersion() const;
+    QString releaseUrl() const;
+    QString installerUrl() const;
+    QString installerName() const;
 
 signals:
     void updateCheckFinished();
 
-private slots:
-    void fallbackDownloadFinished(const Net::DownloadResult &result, Version &version);
-
 private:
-    enum class RemoteSource
-    {
-        QbtMain,
-        QbtBackup
-    };
+    void handleReleases(const Net::DownloadResult &result);
 
-    void handleFinishedRequest();
-    RemoteSource getLatestRemoteSource() const;
-
-    int m_pendingRequestCount = 0;
-    Version m_qbtMainVersion;
-    Version m_qbtBackupVersion;
+    bool m_hasUpdate = false;
+    QString m_newVersion;
+    QString m_releaseUrl;
+    QString m_installerUrl;
+    QString m_installerName;
 };
